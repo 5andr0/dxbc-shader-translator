@@ -195,7 +195,7 @@ pub(crate) fn apply_caller_projection(original:&mut Program,cap:&CallerCapabilit
     // The VariantMaterial body authority (same structural typed-NULL rule).
     let map_variant=cap.evidence.profile==map_variant_body1153::PROFILE;
     if map_variant{map_variant_body1153::evidence(&cap.evidence).map_err(|e|e.to_string())?;}
-    // rof1261: the LavaMaterial pair authority (same structural typed-NULL rule, Water source-null set).
+    // The LavaMaterial pair authority (same structural typed-NULL rule, Water source-null set).
     let map_lava=cap.evidence.profile==map_lava1261::PROFILE;
     if map_lava{map_lava1261::evidence(&cap.evidence).map_err(|e|e.to_string())?;}
     original.precision.validate(&original.module,original.provenance.source_hash.as_deref())?;
@@ -255,7 +255,7 @@ pub(crate) fn apply_caller_projection(original:&mut Program,cap:&CallerCapabilit
 #[path="standard_map1129.rs"] pub mod standard_map1129;
 #[path="map_alpha_threshold1129.rs"] pub mod map_alpha_threshold1129;
 #[path="map_variant_body1153.rs"] pub mod map_variant_body1153;
-#[path="map_lava1261.rs"] pub mod map_lava1261; // rof1261 HOOK
+#[path="map_lava1261.rs"] pub mod map_lava1261;
 
 #[cfg(feature = "retained-background438")]
 #[path="background_policy677.rs"] pub mod background_policy677;

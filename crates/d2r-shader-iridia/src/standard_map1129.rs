@@ -23,7 +23,7 @@ pub const PROFILE: &str = "map-standard-typed-null1129-v1";
 pub const RULE: &str = "map-standard-typed-null1129-v1";
 pub const SHADOW_PROFILE: &str = "map-standard-shadow-receiver1129-v1";
 pub const SHADOW_NULLS: [u32; 10] = [30, 31, 32, 33, 41, 44, 45, 46, 47, 48];
-/// terrain-opus decals1209: the shadow receiver with the decal arrays t30 / t31 / t32 physical as well (the
+/// The shadow receiver with the decal arrays t30 / t31 / t32 physical as well (the
 /// source declares them `Texture2DArray`; they are read only inside the `t4 & 63` decal loop under `cb2[20].x & 16`).
 pub const DECAL_PROFILE: &str = "map-standard-decal-receiver1209-v1";
 pub const DECAL_NULLS: [u32; 7] = [33, 41, 44, 45, 46, 47, 48];

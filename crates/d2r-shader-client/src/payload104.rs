@@ -32,11 +32,11 @@ impl ShaderPayload104 {
     pub fn source_sha256(&self)->Option<&str>{match self{Self::ControlledSpirv{evidence,..}=>evidence.source_sha256.as_deref(),_=>None}}
     pub fn kind(&self)->&'static str {match self {Self::Wgsl{..}=>"wgsl",Self::AuthoredSpirv{..}=>"authored-spirv104",Self::ControlledSpirv{..}=>"controlled-spirv104"}}
     /// Includes precision evidence as well as bytes; CacheIdentity binds this digest.
-    /// deps-opus 1209 loadhash: computed once per payload buffer (shared by every clone) and
+    /// Computed once per payload buffer (shared by every clone) and
     /// remembered while it lives ([`PayloadDigests1209`]); same value as before.
     pub fn bytes_sha256(&self)->String{self.memo1209(Digest1209::Bytes,||self.bytes_sha256_now())}
     fn bytes_sha256_now(&self)->String{match self{Self::Wgsl{text}=>sha256(text.as_bytes()),Self::AuthoredSpirv{words}|Self::ControlledSpirv{words,..}=>sha256(&words.iter().flat_map(|w|w.to_le_bytes()).collect::<Vec<_>>())}}
-    /// deps-opus 1209 loadhash: memoised like [`Self::bytes_sha256`] (keyed by the buffer, the variant and
+    /// Memoised like [`Self::bytes_sha256`] (keyed by the buffer, the variant and
     /// the evidence, everything the canonical form holds); same value as before.
     pub fn digest(&self)->String {self.memo1209(Digest1209::Canonical,||crate::canonical_metadata_sha256(self).expect("payload serializes"))}
     pub fn wgsl(&self)->Result<&str>{match self {Self::Wgsl{text}=>Ok(text),_=>Err(Error::Unsupported("controlled payload has no WGSL representation".into()))}}
@@ -67,14 +67,13 @@ impl ShaderPayload104 {
 }
 
 // ---------------------------------------------------------------------------------------------
-// deps-opus 1209 loadhash (user decision 2026-12-09: no large-data hashing on load): a payload's
-// `bytes_sha256` / `digest` used to convert and hash the whole SPIR-V (or serialize it to JSON and
-// hash that) on every call, several times per stage per join (receipts, cache keys). The values are
-// now remembered per payload buffer. The words / text sit behind an `Arc` that every clone shares
-// and that cannot change (the variants hold `Arc<[u32]>` / `Arc<str>`, and `Arc::get_mut` refuses
-// while the memo holds a weak reference), so a live buffer with the same address, length, variant
-// and evidence has the same digests. Nothing is serialized, compared or printed: the enum is
-// unchanged (no field added), so its serde form, `PartialEq` and `Debug` stay as they were.
+// No large-data hashing on load: a payload's `bytes_sha256` / `digest` used to convert and hash the whole
+// SPIR-V (or serialize it to JSON and hash that) on every call, several times per stage per join
+// (receipts, cache keys). The values are now remembered per payload buffer. The words / text sit behind
+// an `Arc` that every clone shares and that cannot change (the variants hold `Arc<[u32]>` / `Arc<str>`,
+// and `Arc::get_mut` refuses while the memo holds a weak reference), so a live buffer with the same
+// address, length, variant and evidence has the same digests. Nothing is serialized, compared or printed:
+// the enum is unchanged (no field added), so its serde form, `PartialEq` and `Debug` stay as they were.
 #[derive(Clone,Copy,PartialEq,Eq)]
 enum Digest1209 { Bytes, Canonical }
 enum Buffer1209 { Words(std::sync::Weak<[u32]>), Text(std::sync::Weak<str>) }
@@ -131,10 +130,10 @@ impl ShaderPayload104 {
     }
 }
 
-/// deps-opus 1209 loadhash: the memoised source helpers of `source.rs` (the crate root re-exports
-/// only the older names; `lib.rs` is outside this change). See each item's documentation.
+/// The memoised source helpers of `source.rs` (the crate root re-exports only the older names).
+/// See each item's documentation.
 pub mod source1209 {
-    pub use crate::source::{extract_original_from, extract_original_shared, extract_span, remember_sha256_shared, sha256_memo, sha256_shared};
+    pub use crate::source::{extract_original_from, extract_original_shared, extract_span, remember_sha256_shared, remembered_sha256, sha256_memo, sha256_shared};
 }
 
 #[cfg(test)]

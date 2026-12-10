@@ -749,7 +749,7 @@ pub fn prepare_pixel_from_sources(s: &Sources) -> Result<PreparedPixel, ShaderEr
 #[path = "terrain_scene_shadow895.rs"]
 pub mod shadow895;
 
-/// Decal receiver variant (diablo1121 D4): t39 and t30..t32 physical, bit-16 decal loop kept.
+/// Decal receiver variant: t39 and t30..t32 physical, bit-16 decal loop kept.
 #[path = "terrain_scene_decal1160.rs"]
 pub mod decal1160;
 

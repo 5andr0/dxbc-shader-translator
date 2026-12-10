@@ -111,12 +111,12 @@ fn extract_checked(identity: &SourceIdentity, resource: &[u8], resource_sha256: 
 }
 
 // ---------------------------------------------------------------------------------------------
-// deps-opus 1209 loadhash (user decision 2026-12-09: no large-data hashing on load). A shader
-// source used to hash its container twice per extract (the caller built the identity with
-// [`sha256`], then [`extract_original`] hashed a copy of the same bytes again), about 25 extracts
-// of multi-MB containers per world join. The helpers below compute the same SHA-256 values at most
-// once: per live shared container allocation, and per (container SHA-256, offset, length) slice.
-// The values are unchanged (they key the pair, actor and translator caches); only repeats are gone.
+// No large-data hashing on load. A shader source used to hash its container twice per extract (the
+// caller built the identity with [`sha256`], then [`extract_original`] hashed a copy of the same
+// bytes again), about 25 extracts of multi-MB containers per world join. The helpers below compute
+// the same SHA-256 values at most once: per live shared container allocation, and per (container
+// SHA-256, offset, length) slice. The values are unchanged (they key the pair, actor and translator
+// caches); only repeats are gone.
 
 /// One resource digest remembered for a live shared allocation. While the `Weak` is held the
 /// allocation cannot be freed or reused and an `Arc<[u8]>` with a weak reference cannot be
@@ -161,6 +161,11 @@ pub fn sha256_shared(bytes: &Arc<[u8]>) -> String {
 /// and its memory reused). Same value as [`sha256`].
 pub fn sha256_memo(bytes: &[u8]) -> String {
     remembered1209(bytes).unwrap_or_else(|| sha256(bytes))
+}
+/// The digest [`sha256_shared`] holds for exactly this live shared allocation, if any. Never hashes
+/// (for checks that a path does not hash).
+pub fn remembered_sha256(bytes: &[u8]) -> Option<String> {
+    remembered1209(bytes)
 }
 /// Seeds [`sha256_shared`] with a SHA-256 the caller already holds for exactly these bytes (for
 /// example `d2r_assets::source::AssetBytes::sha256`, memoised per read handle). Debug builds check it.
@@ -240,7 +245,7 @@ impl SourceShader {
     }
 }
 
-/// deps-opus 1209 loadhash: the memoised helpers give the identities and bytes of the former path
+/// The memoised helpers give the identities and bytes of the former path
 /// (identity built with `sha256`, then `extract_original` over a copy of the container).
 #[cfg(test)]
 mod memo_tests1209 {
@@ -323,6 +328,24 @@ mod memo_tests1209 {
         // An extent past the container: the identity's extent refusal.
         assert!(matches!(extract_span(PATH, &c, sha256(&c), c.len() - 10, LEN, Stage::Vertex).unwrap_err(), Error::Invalid(_)));
         assert!(matches!(extract_span(PATH, &c, sha256(&c), usize::MAX, LEN, Stage::Vertex).unwrap_err(), Error::Invalid(_)));
+    }
+
+    #[test]
+    fn seeded_digest_is_reported_without_hashing() {
+        let c = container(11);
+        let shared: Arc<[u8]> = Arc::from(c.clone());
+        assert_eq!(remembered_sha256(&shared), None);
+        let hex = sha256(&c);
+        let mut digest = [0u8; 32];
+        for (i, b) in digest.iter_mut().enumerate() {
+            *b = u8::from_str_radix(&hex[2 * i..2 * i + 2], 16).unwrap();
+        }
+        remember_sha256_shared(&shared, digest);
+        assert_eq!(remembered_sha256(&shared).as_deref(), Some(hex.as_str()));
+        assert_eq!(remembered_sha256(&c), None);
+        assert_eq!(sha256_shared(&shared), hex);
+        let id = old_identity(&c, Stage::Vertex);
+        same(&old_path(&c, Stage::Vertex), &extract_original_shared(&id, &shared).unwrap());
     }
 
     #[test]

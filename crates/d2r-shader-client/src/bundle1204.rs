@@ -1,4 +1,4 @@
-//! Compact cross-platform binary bundle + atomic index for `translated1177` shader results (`loadperf1204`).
+//! Compact cross-platform binary bundle + atomic index for `translated1177` shader results.
 //!
 //! Replaces hundreds of per-shader `<kk>/<key>.res.json.zst` files (and 256 hex subdirectories) with
 //! two files inside `t-<cache_id>/`:
@@ -9,13 +9,13 @@
 //! Crash / torn-write recovery: if `bundle.idx` is missing or structurally invalid (magic, version,
 //! length), the reader scans `bundle.bin` sequentially and recovers every complete record.
 //!
-//! deps-opus 1209 (user rule 2026-12-09: no hashing of data at load time; the risk of a damaged file
-//! on disk is accepted): readers compute no CRC32 and no zstd XXH64 content checksum. Writers still
-//! write both (cache build time) for readers before 1209. Structure checks stay: magics, versions,
+//! No hashing of data at load time (the risk of a damaged file on disk is accepted): readers compute
+//! no CRC32 and no zstd XXH64 content checksum. Writers still write both (cache build time) for older
+//! readers. Structure checks stay: magics, versions,
 //! lengths, bounds, the record key, the decoded length and decode errors. The validated-artifact
 //! digests that index v2 carried (SHA-256 of each artifact's JSON) are no longer read or written: a
-//! prepared artifact now carries its own process-local validation mark (`cache.rs`); an index written
-//! before 1209 still parses (its digest section is skipped) and new indexes write an empty section.
+//! prepared artifact now carries its own process-local validation mark (`cache.rs`); an older index
+//! with digests still parses (its digest section is skipped) and new indexes write an empty section.
 //!
 //! Toggle: `D2R_TRANSLATED1177_BUNDLE1204=0` disables bundle writes and reverts to per-file
 //! `.res.json.zst`/`.res.json` caching. Reads always check `bundle.bin` first and fall back to
@@ -62,7 +62,7 @@ pub fn on() -> bool {
     std::env::var_os(BUNDLE_ENV).is_none_or(|v| v != "0")
 }
 
-/// IEEE 802.3 CRC32 (table-driven, zero extra dependencies). deps-opus 1209: writers only.
+/// IEEE 802.3 CRC32 (table-driven, zero extra dependencies). Writers only.
 fn crc32(bytes: &[u8]) -> u32 {
     static TABLE: OnceLock<[u32; 256]> = OnceLock::new();
     let table = TABLE.get_or_init(|| {
@@ -155,7 +155,7 @@ fn parse_index_bytes(bytes: &[u8]) -> Option<IndexData> {
         .checked_add(count.checked_mul(IDX_ENTRY_LEN)?)?
         .checked_add(val_count.checked_mul(32)?)?
         .checked_add(4)?;
-    // deps-opus 1209: structure only (exact length); the trailing CRC32 is not computed on load.
+    // Structure only (exact length); the trailing CRC32 is not computed on load.
     if bytes.len() != expected {
         return None;
     }
@@ -171,7 +171,7 @@ fn parse_index_bytes(bytes: &[u8]) -> Option<IndexData> {
         entries.push(IndexEntry { key, offset, comp_len, raw_len, flags });
         off += IDX_ENTRY_LEN;
     }
-    // deps-opus 1209: the validated-digest section of indexes written before 1209 is skipped.
+    // The validated-digest section of older indexes is skipped.
     Some(IndexData { entries })
 }
 
@@ -180,7 +180,7 @@ fn encode_index_bytes(data: &IndexData) -> Vec<u8> {
     out.extend_from_slice(IDX_MAGIC);
     out.extend_from_slice(&IDX_VERSION.to_le_bytes());
     out.extend_from_slice(&(data.entries.len() as u32).to_le_bytes());
-    // deps-opus 1209: no validated digests (empty section; the format and version are unchanged).
+    // No validated digests (empty section; the format and version are unchanged).
     out.extend_from_slice(&0u32.to_le_bytes());
     for e in &data.entries {
         out.extend_from_slice(&e.key);
@@ -189,14 +189,14 @@ fn encode_index_bytes(data: &IndexData) -> Vec<u8> {
         out.extend_from_slice(&e.raw_len.to_le_bytes());
         out.extend_from_slice(&e.flags.to_le_bytes());
     }
-    // Written at cache build time for readers before 1209; not checked on load.
+    // Written at cache build time for older readers; not checked on load.
     let crc = crc32(&out);
     out.extend_from_slice(&crc.to_le_bytes());
     out
 }
 
 /// Scans `bundle.bin` sequentially and recovers every complete record (tolerant of torn tail writes).
-/// deps-opus 1209: by structure only (record magic, a bounded length, the whole record present); the
+/// By structure only (record magic, a bounded length, the whole record present); the
 /// record CRC32 is not computed. Returns `(sorted_entries, valid_end_offset)`.
 fn recover_index_from_data(data_path: &Path) -> (Vec<IndexEntry>, u64) {
     let Ok(mut f) = File::open(data_path) else {
@@ -281,7 +281,7 @@ pub fn contains(dir: &Path, key_hex: &str) -> bool {
     lookup_entry(dir, &key).is_some()
 }
 
-/// Reads the response JSON bytes for `key_hex` from `dir/bundle.bin`. deps-opus 1209: structure
+/// Reads the response JSON bytes for `key_hex` from `dir/bundle.bin`. Structure
 /// checks only (record magic and key, decode errors, decoded length); no CRC32, no XXH64 checksum.
 pub fn get(dir: &Path, key_hex: &str) -> std::io::Result<Option<Vec<u8>>> {
     let Some(key) = decode_key(key_hex) else { return Ok(None) };
@@ -305,7 +305,7 @@ pub fn get(dir: &Path, key_hex: &str) -> std::io::Result<Option<Vec<u8>>> {
     let t0 = std::time::Instant::now();
     let decoded = if (entry.flags & FLAG_ZSTD) != 0 {
         let mut plain = Vec::new();
-        // A decoder panic on a damaged record is a miss, not a crash (root 1209).
+        // A decoder panic on a damaged record is a miss, not a crash.
         let read = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let mut frames = StreamingDecoder::new(payload);
             frames.decoder_mut().set_content_checksum(ContentChecksum::None);
@@ -457,7 +457,7 @@ impl Drop for BundleLock {
 pub fn put(dir: &Path, key_hex: &str, json_bytes: &[u8]) -> std::io::Result<()> {
     let key = decode_key(key_hex)
         .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, format!("invalid key {key_hex:?}")))?;
-    // An encoder panic stores the record uncompressed (flags 0; the reader accepts both) instead of crashing (root 1209).
+    // An encoder panic stores the record uncompressed (flags 0; the reader accepts both) instead of crashing.
     let (compressed, flags) =
         match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| compress_slice_to_vec(json_bytes, CompressionLevel::from_level(crate::rpc::COMPRESS_LEVEL)))) {
             Ok(c) => (c, FLAG_ZSTD),
@@ -479,7 +479,7 @@ pub fn put(dir: &Path, key_hex: &str, json_bytes: &[u8]) -> std::io::Result<()> 
     rec.extend_from_slice(&raw_len.to_le_bytes());
     rec.extend_from_slice(&comp_len.to_le_bytes());
     rec.extend_from_slice(&compressed);
-    // Written at cache build time for readers before 1209; not checked on load.
+    // Written at cache build time for older readers; not checked on load.
     let rec_crc = crc32(&rec);
     rec.extend_from_slice(&rec_crc.to_le_bytes());
 
@@ -589,7 +589,7 @@ mod tests {
         names.sort();
         assert_eq!(names, vec![DATA_FILE.to_string(), INDEX_FILE.to_string()]);
 
-        // deps-opus 1209: the index carries no validated digests (an empty section).
+        // The index carries no validated digests (an empty section).
         let idx = std::fs::read(dir.join(INDEX_FILE)).unwrap();
         assert_eq!(&idx[16..20], &0u32.to_le_bytes(), "empty validated section");
         index_cache().lock().unwrap().remove(&dir);
@@ -667,8 +667,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// deps-opus 1209: loads compute no CRC32 and no zstd checksum: a wrong index CRC, a wrong record
-    /// CRC and a v2 index from before 1209 with validated digests all still read; structure damage
+    /// Loads compute no CRC32 and no zstd checksum: a wrong index CRC, a wrong record CRC and an
+    /// older v2 index with validated digests all still read; structure damage
     /// (length, magic, key, truncation) is still refused or recovered, never a panic.
     #[test]
     fn loads_check_structure_only1209() {
@@ -683,7 +683,7 @@ mod tests {
         let n = idx.len();
         idx[n - 1] ^= 0xFF;
         assert!(parse_index_bytes(&idx).is_some(), "index CRC not checked on load");
-        // A v2 index written before 1209 with two validated digests: the section is skipped.
+        // An older v2 index with two validated digests: the section is skipped.
         let mut old = good_idx[..n - 4].to_vec();
         old[16..20].copy_from_slice(&2u32.to_le_bytes());
         old.extend_from_slice(&[7u8; 64]);

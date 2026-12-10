@@ -1,4 +1,4 @@
-//! diablo1121 D4 (monfx1160 decal plan): the original Terrain PS (6bf62d4e) re-projected as a DECAL RECEIVER on top of
+//! The original Terrain PS (6bf62d4e) re-projected as a DECAL RECEIVER on top of
 //! the shadow895 variant: the 50 t39 samples AND the 8 decal samples (t30 RGB, t31 NRM, t32 MISC, all `sample_d`
 //! through s1 inside the `cb2[20].x & 16` gate, terrain PS lines 186..296) stay physical.
 //!

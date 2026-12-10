@@ -4,13 +4,13 @@
 //! the SHA-256 of the canonical request JSON. Layout under the cache root ([`cache_root`]):
 //!
 //! - `blobs/<sha256>`: input bytes (original DXBC slices, terrain sources, host grids, artifacts);
-//! - `t-<translator cache id, 16 hex>/<key[0..2]>/<key>.req.json` and `<key>.res.json` (transid1177:
-//!   the id comes from the translation inputs, `d2r-shader-translator cache-id`, not the program bytes);
+//! - `t-<translator cache id, 16 hex>/<key[0..2]>/<key>.req.json` and `<key>.res.json` (the
+//!   id comes from the translation inputs, `d2r-shader-translator cache-id`, not the program bytes);
 //! - `requests.log`: one `t-dir/kk/key` line per request this PC made (the warm-up list).
-//! - `programs/<program>.log` (clientload1300): the same lines, once per key, for every cacheable request one
+//! - `programs/<program>.log`: the same lines, once per key, for every cacheable request one
 //!   program (the executable's file stem) made, hits included, in first-request order ([`start_warm_program`]).
 //!
-//! serve1204: a request runs on a translator worker process that stays for many requests (`serve1204` below);
+//! A request runs on a translator worker process that stays for many requests (`serve1204` below);
 //! `D2R_TRANSLATOR_SERVE1204=0` starts one translator process per request, as before.
 //!
 //! The result file holds the function's own result (`Ok` value or its error), so a refusal replays
@@ -32,9 +32,8 @@ use std::sync::{Arc, Mutex, OnceLock};
 /// Wire schema; part of every key. The translator refuses an envelope of another schema, so a viewer and a
 /// translator of different wire enums fail at the first request (`Request::Identity`) instead of on one recipe.
 /// Change it with every change of [`Request`] or [`CapRecipe`] (the `wire_variants_name_the_schema` test lists them).
-/// v2 (town1204d): `CapRecipe::Act1SelectSkin`. The v1 translator shipped in every playtest ZIP up to 5de323d34
-/// (executable SHA-256 3071cbd7..., source 8f0c14c8) predates it: it passed the identity check and then refused only
-/// that seal, so the Act I Character Select skin receiver was WITHHELD and the hero's skin lost the spot key light.
+/// v2: `CapRecipe::Act1SelectSkin`. A v1 translator passed the identity check and then refused only that seal, so the
+/// Act I Character Select skin receiver was withheld and the hero's skin lost the spot key light.
 pub const SCHEMA: &str = "pretrans1177-rpc-v2";
 pub const TRANSLATOR_ENV: &str = "D2R_TRANSLATOR1177";
 pub const CACHE_ENV: &str = "D2R_TRANSLATED1177";
@@ -72,7 +71,7 @@ pub enum CapRecipe {
     MapAlpha { vs: WireSource, ps: WireSource, null_images: Vec<u32> },
     MapStandard { vs: WireSource, ps: WireSource, null_images: Vec<u32> },
     MapVariant { vs: WireSource, ps: WireSource, null_images: Vec<u32> },
-    /// rof1261: the LavaMaterial pair authority (`map_lava1261`).
+    /// The LavaMaterial pair authority (`map_lava1261`).
     MapLava { vs: WireSource, ps: WireSource, null_images: Vec<u32> },
     /// The `projection()` caller capability of the capability `of`.
     Projection { of: Box<CapRecipe> },
@@ -127,7 +126,7 @@ pub enum Request {
         files: BTreeMap<String, String>,
         witness: Option<String>,
         shadow: bool,
-        /// diablo1121 D4: the decal receiver variant (shadow + t30..t32 physical). Omitted when false, so the
+        /// The decal receiver variant (shadow + t30..t32 physical). Omitted when false, so the
         /// existing request bytes and cache keys do not change.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         decals: bool,
@@ -406,7 +405,7 @@ pub fn blob_path(root: &Path, sha: &str) -> PathBuf {
 pub fn blob(bytes: &[u8]) -> std::result::Result<String, String> {
     blob_named1209(sha256(bytes), bytes)
 }
-/// deps-opus 1209: stores `bytes` under `sha`, which the caller already holds as their SHA-256 (no
+/// Stores `bytes` under `sha`, which the caller already holds as their SHA-256 (no
 /// hash here). The translator reads a blob only on a cache miss and checks it against its name there.
 fn blob_named1209(sha: String, bytes: &[u8]) -> std::result::Result<String, String> {
     static WRITTEN: OnceLock<Mutex<BTreeSet<String>>> = OnceLock::new();
@@ -423,7 +422,7 @@ fn blob_named1209(sha: String, bytes: &[u8]) -> std::result::Result<String, Stri
     }
     Ok(sha)
 }
-/// deps-opus 1209: the blob is named by the identity's `dxbc_sha256` instead of hashing the slice on
+/// The blob is named by the identity's `dxbc_sha256` instead of hashing the slice on
 /// every request: a `SourceShader` is only built (`extract_original`, `from_authenticated_slice`) with
 /// `sha256(bytes) == identity.dxbc_sha256`, so the name is the same as before.
 pub fn wire_source(s: &SourceShader) -> std::result::Result<WireSource, String> {
@@ -487,7 +486,7 @@ pub fn translator_path() -> std::result::Result<PathBuf, String> {
     }
     tried.iter().find(|p| p.is_file()).cloned().ok_or_else(|| failure_block(None, "find the translator", Failure::NotFound(&tried), ""))
 }
-/// loadperf1204: warm `translator()` (`d2r-shader-translator cache-id`, ~259 ms subprocess)
+/// Warms `translator()` (`d2r-shader-translator cache-id`, ~259 ms subprocess)
 /// asynchronously at process startup so it is already cached in `OnceLock` before world open.
 /// Off: `D2R_TRANSLATOR_ID_PREWARM1204=0`.
 pub const TRANSLATOR_ID_PREWARM_ENV1204: &str = "D2R_TRANSLATOR_ID_PREWARM1204";
@@ -537,7 +536,7 @@ pub fn request_paths(dir: &Path, key: &str) -> (PathBuf, PathBuf) {
 /// Temporary staging paths used in binary-bundle mode so zero `00/..ff/` hex subdirectories
 /// or lingering `.req.json` files are created inside `t-<cache_id>/`.
 ///
-/// loadperf1204 Report 74: include a unique `pid + AtomicU64` sequence suffix so two concurrent
+/// Includes a unique `pid + AtomicU64` sequence suffix so two concurrent
 /// threads (or processes) translating the same shader key on a 100% cold `translated1177` cache
 /// never race on the same `.tmp/<key>.req.json` / `.tmp/<key>.tmpres` file.
 pub fn tmp_request_paths(dir: &Path, key: &str) -> (PathBuf, PathBuf) {
@@ -632,9 +631,9 @@ pub fn read_result_bytes(res: &Path) -> std::io::Result<Vec<u8>> {
         Ok(raw) => {
             let t0 = std::time::Instant::now();
             let mut decoded = Vec::new();
-            // A decoder panic on a damaged file is an InvalidData error (a miss), not a crash (root 1209).
-            // deps-opus 1209: no XXH64 content checksum pass on load (user rule: no hashing of data at
-            // load time); structure errors (truncated or malformed frames) still fail the read.
+            // A decoder panic on a damaged file is an InvalidData error (a miss), not a crash.
+            // No XXH64 content checksum pass on load (loads hash no data); structure errors (truncated or malformed
+            // frames) still fail the read.
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 let mut frames = structured_zstd::decoding::StreamingDecoder::new(raw.as_slice());
                 frames.decoder_mut().set_content_checksum(structured_zstd::decoding::ContentChecksum::None);
@@ -677,7 +676,7 @@ pub fn write_result_bytes_with(res: &Path, json_bytes: &[u8], compress: bool) ->
                 write_atomic(&zst, &compressed)?;
                 Ok(zst)
             }
-            // An encoder panic writes the uncompressed JSON instead (the reader falls back to it), not a crash (root 1209).
+            // An encoder panic writes the uncompressed JSON instead (the reader falls back to it), not a crash.
             Err(_) => {
                 eprintln!("shader-client: zstd encoder panicked; {} stored uncompressed", res.display());
                 // The reader prefers the .zst: drop a stale one so this result is the one read.
@@ -808,7 +807,7 @@ pub fn call_raw(request: Request) -> std::result::Result<Response, String> {
             let _ = std::fs::remove_file(&req);
         }
     };
-    // serve1204: a worker process first; its failure leaves no result and the process run below reports it.
+    // A worker process first; its failure leaves no result and the process run below reports it.
     if serve1204::on() {
         match serve1204::run(&t.exe, &root, &req) {
             serve1204::Outcome::OkNull => {
@@ -917,13 +916,13 @@ pub fn identity() -> crate::Result<Arc<TranslatorIdentity>> {
     .clone()
 }
 
-/// deps-opus 1209 (user rule 2026-12-09: no hashing of data at load time or at runtime): a prepared
-/// artifact carries its own process-local validation mark (`cache.rs`: [`crate::cache`] marks), set
-/// when a translator preparation returns it (the translator validated it before answering) or when
-/// `validate_artifact` passed. It replaces the set keyed by the SHA-256 of `kind:` + the artifact JSON
-/// and its `bundle.idx` persistence. A deserialized artifact is unmarked: a cache that loads one
-/// relies on the mark it wrote when it stored the artifact (store-time validation) or validates it
-/// again through the translator (a miss path; the temporary blob is named by its SHA-256 there).
+/// No hashing of data at load time or at runtime: a prepared artifact carries its own process-local
+/// validation mark (`cache.rs`: [`crate::cache`] marks), set when a translator preparation returns it
+/// (the translator validated it before answering) or when `validate_artifact` passed. It replaces the
+/// set keyed by the SHA-256 of `kind:` + the artifact JSON and its `bundle.idx` persistence. A
+/// deserialized artifact is unmarked: a cache that loads one relies on the mark it wrote when it stored
+/// the artifact (store-time validation) or validates it again through the translator (a miss path; the
+/// temporary blob is named by its SHA-256 there).
 pub(crate) fn mark_validated_shader1204(p: &crate::PreparedShader) {
     p.mark_validated1209();
 }
@@ -936,7 +935,7 @@ pub(crate) fn mark_validated_graphics1204(p: &crate::PreparedGraphics) {
 /// so `ValidateShader`/`ValidateGraphics`/`TerrainValidatePrefix` never leave permanent multi-MB
 /// validation artifacts in `blobs/`.
 ///
-/// loadperf1204 Report 74: reference-counted per-SHA across concurrent threads so Thread A never
+/// Reference-counted per SHA across concurrent threads so Thread A never
 /// removes `blobs/<sha>` while Thread B's translator worker is still reading it (`os error 2`).
 pub(crate) fn with_temp_blob1204<T>(
     bytes: &[u8],
@@ -997,7 +996,7 @@ fn with_temp_blob_in1204<T>(
     Ok(f(sha))
 }
 
-// deps-opus 1209: a marked artifact is answered without a hash or a translator call; an unmarked one
+// A marked artifact is answered without a hash or a translator call; an unmarked one
 // is validated by the translator (its JSON is built and named by its SHA-256 only for that call).
 pub(crate) fn validate_shader(p: &crate::PreparedShader) -> crate::Result<()> {
     if p.validated1209() {
@@ -1024,7 +1023,7 @@ pub(crate) fn validate_graphics(p: &crate::PreparedGraphics) -> crate::Result<()
     r
 }
 
-/// deps-opus 1209: validation marks live in the value: no hash, not serialized, a changed graphics
+/// Validation marks live in the value: no hash, not serialized, a changed graphics
 /// clone loses its seal, a deserialized artifact starts unmarked.
 #[cfg(test)]
 mod validation_mark_tests1209 {
@@ -1350,8 +1349,8 @@ thread_local! {
 
 /// Marks the calling thread's requests as background work: each translator process that a
 /// request of this thread starts runs at below-normal priority (Windows priority class; no effect
-/// elsewhere). For threads whose results are not waited on yet, such as the castbg1243 conversion,
-/// its late pairs and their prefetch (prep1130 row P17). Thread-local: threads the caller starts
+/// elsewhere). For threads whose results are not waited on yet, such as a background pair conversion,
+/// its late pairs and their prefetch. Thread-local: threads the caller starts
 /// do not inherit it; each calls this itself. Cache hits and lock waits start no process and are
 /// unaffected. No output byte depends on it.
 pub fn set_background_requests(on: bool) {
@@ -1376,7 +1375,7 @@ fn request_command(exe: &Path) -> std::process::Command {
 }
 
 /// The class an ordinary translator process starts in, from the caller's own class: the caller's when that is above
-/// normal or high, else none (the system's default). loadperf1204: Windows hands only the idle and the below-normal
+/// normal or high, else none (the system's default). Windows hands only the idle and the below-normal
 /// class down to a child; the child of a raised window started normal and took its turn behind every other normal
 /// process of the host, while the window's threads waited for its answers (first answers 2.7 s each beside other
 /// compiles, 0.2 s on a quiet host: GPU result).
@@ -1417,7 +1416,7 @@ fn below_normal(cmd: &mut std::process::Command) {
     let _ = cmd;
 }
 
-/// loadperf1204: background shader warm-up runs at `IDLE_PRIORITY_CLASS` (`0x0040`) so it never starves
+/// Background shader warm-up runs at `IDLE_PRIORITY_CLASS` (`0x0040`) so it never starves
 /// loading screens or live gameplay frames when translating stale requests (`D2R_PRETRANS_WARM_IDLE1204=0`: below normal).
 fn warm_priority1204(cmd: &mut std::process::Command) {
     if std::env::var_os("D2R_PRETRANS_WARM_IDLE1204").is_some_and(|v| v == "0") {
@@ -1445,7 +1444,7 @@ pub const SERVE_ANSWER: &str = "serve1204";
 /// An idle worker is closed after this long.
 const SERVE_IDLE_SECONDS: u64 = 10;
 
-/// serve1204 (loadperf1204): translator worker processes that stay for many requests.
+/// Translator worker processes that stay for many requests.
 ///
 /// Measured (CPU test, the 710 requests of one cold join, 4 at a time, same host): one process per request 219 s,
 /// one process for all 89 s. Starting a process per request cost more than the translations. A worker is one
@@ -1785,10 +1784,10 @@ pub fn start_warm() {
         Err(e) => report(&failure_block(Some(&t.exe), "start the warm-up", Failure::Start(&e), "")),
     }
 }
-/// clientload1300: the scoped warm-up list of the translator (`warm`): when set, the warm-up translates only the
+/// The scoped warm-up list of the translator (`warm`): when set, the warm-up translates only the
 /// requests of this file (`programs/<program>.log` lines) instead of every line of `requests.log`.
 pub const WARM_LIST_ENV: &str = "D2R_PRETRANS1177_WARM_LIST";
-/// clientload1300: `D2R_PRETRANS1177_WARM_SCOPE=all` makes [`start_warm_program`] replay the whole `requests.log`
+/// `D2R_PRETRANS1177_WARM_SCOPE=all` makes [`start_warm_program`] replay the whole `requests.log`
 /// (every program and build on this PC), as [`start_warm`].
 pub const WARM_SCOPE_ENV: &str = "D2R_PRETRANS1177_WARM_SCOPE";
 
@@ -1825,12 +1824,12 @@ fn note_program_key(root: &Path, dir: &Path, key: &str) {
     }
 }
 
-/// clientload1300: [`start_warm`] scoped to the requests this program made in earlier sessions (its
+/// [`start_warm`] scoped to the requests this program made in earlier sessions (its
 /// `programs/<program>.log`), not every request of every program and translator build on this PC. Without a list
 /// (the program's first start on this PC) nothing is warmed: the start translates what it asks for.
 /// `D2R_PRETRANS1177_WARM_SCOPE=all`: the whole `requests.log`, as [`start_warm`].
 pub fn start_warm_program() {
-    // loadperf1204: the start asks the translator for its identity (a child process) and reads this program's
+    // The start asks the translator for its identity (a child process) and reads this program's
     // request list; on a busy disk that held the opening thread for seconds. Nothing waits for the warm-up, so it
     // starts from its own thread. `D2R_PRETRANS_WARM_THREAD1204=0`: on the calling thread, as before.
     if std::env::var_os("D2R_PRETRANS_WARM_THREAD1204").is_some_and(|v| v == "0") {
@@ -2290,7 +2289,7 @@ mod zstd_cache_tests {
         assert!(Request::Identity.cacheable());
     }
 
-    /// loadperf1204 Report 74 (CPU test): concurrent threads translating the same shader key on a
+    /// Concurrent threads translating the same shader key on a
     /// 100% cold `translated1177` cache get distinct `.tmp/<key>.<pid>.<seq>.req.json` / `.tmpres`
     /// paths, never race with `os error 2`, validate cleanly via `tmp_result_path_for`, and leave
     /// zero lingering `.tmp` files after cleanup.
@@ -2346,7 +2345,7 @@ mod zstd_cache_tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// loadperf1204 Report 74 (CPU test): concurrent threads validating the same ephemeral artifact
+    /// Concurrent threads validating the same ephemeral artifact
     /// blob via `with_temp_blob_in1204` never delete `blobs/<sha>` while a sibling thread reads it.
     #[test]
     fn with_temp_blob1204_concurrent_same_sha_no_race() {
@@ -2384,7 +2383,7 @@ mod zstd_cache_tests {
     }
 }
 
-/// root 1209: a damaged cached result is an error (a miss), never a panic, and the
+/// A damaged cached result is an error (a miss), never a panic, and the
 /// uncompressed result written after an encoder panic reads back.
 #[cfg(test)]
 mod panic_guard_tests1209 {
@@ -2422,7 +2421,7 @@ mod panic_guard_tests1209 {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// deps-opus 1209: a load computes no XXH64 content checksum: a frame whose stored checksum
+    /// A load computes no XXH64 content checksum: a frame whose stored checksum
     /// differs from its content still reads (structure errors stay errors, above).
     #[test]
     fn result_read_consults_no_checksum1209() {

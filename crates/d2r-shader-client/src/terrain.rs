@@ -76,10 +76,10 @@ pub mod terrain_iridia {
         pub spirv: Vec<u8>,
     }
 
-    /// deps-opus 1209 (user rule: no hashing of data at load time or at runtime): the prefixes this
-    /// process knows valid for their sources (the translator validated them), compared structurally
-    /// (sources, prefix value and SPIR-V; no hash). This replaces the validated set keyed by the
-    /// SHA-256 of `(files, wire)`; a prefix that differs in any field is validated by the translator.
+    /// No hashing of data at load time or at runtime: the prefixes this process knows valid for their
+    /// sources (the translator validated them), compared structurally (sources, prefix value and
+    /// SPIR-V; no hash). This replaces the validated set keyed by the SHA-256 of `(files, wire)`; a
+    /// prefix that differs in any field is validated by the translator.
     fn validated_prefixes1209() -> &'static std::sync::Mutex<Vec<(BTreeMap<String, String>, PrefixWire)>> {
         static SET: std::sync::OnceLock<std::sync::Mutex<Vec<(BTreeMap<String, String>, PrefixWire)>>> = std::sync::OnceLock::new();
         SET.get_or_init(Default::default)
@@ -121,7 +121,7 @@ pub mod terrain_iridia {
         r
     }
 
-    /// deps-opus 1209: a validated prefix is recognised by structure, never by a hash; any change
+    /// A validated prefix is recognised by structure, never by a hash; any change
     /// of sources, prefix value or SPIR-V is not recognised.
     #[cfg(test)]
     mod validated_prefix_tests1209 {
@@ -209,7 +209,7 @@ pub mod terrain_iridia {
                 rpc::call_shader(Request::TerrainPixel { files: s.files.clone(), witness: None, shadow: true, decals: false })
             }
         }
-        /// diablo1121 D4: decal receiver variant (t39 and t30..t32 physical; translator `decal1160`).
+        /// Decal receiver variant (t39 and t30..t32 physical; translator `decal1160`).
         pub mod decal1160 {
             use super::*;
             pub fn prepare_decal_pixel(s: &Sources, w: &SceneWitness, shadow: bool) -> Result<PreparedPixel, ShaderError> {

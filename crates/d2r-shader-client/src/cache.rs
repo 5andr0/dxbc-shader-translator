@@ -60,7 +60,7 @@ impl CacheIdentity {
         Ok(sha256(&canonical_bytes(self)?))
     }
 }
-/// deps-opus 1209 (user rule: no hashing of data at load time or at runtime): the process-local mark
+/// No hashing of data at load time or at runtime: the process-local mark
 /// that this exact value passed `validate_artifact` or came validated from a translator preparation.
 /// It replaces the former validated set keyed by the SHA-256 of the artifact JSON. It is not
 /// serialized, compared or printed; a clone keeps it (the content of a `PreparedShader` cannot change:
@@ -108,11 +108,11 @@ pub struct PreparedShader {
     target_capabilities: Value,
     manifest: Value,
     payload: crate::payload104::ShaderPayload104,
-    /// deps-opus 1209: see [`ShaderMark1209`].
+    /// See [`ShaderMark1209`].
     #[serde(skip)]
     mark1209: ShaderMark1209,
 }
-/// Same output as the derived form before deps-opus 1209 (the mark is not printed).
+/// Same output as the derived form (the mark is not printed).
 impl std::fmt::Debug for PreparedShader {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("PreparedShader")
@@ -126,11 +126,11 @@ impl std::fmt::Debug for PreparedShader {
     }
 }
 impl PreparedShader {
-    /// deps-opus 1209: this value passed validation in this process (no hash).
+    /// This value passed validation in this process (no hash).
     pub(crate) fn validated1209(&self) -> bool {
         self.mark1209.id() != 0
     }
-    /// deps-opus 1209: record that this value passed validation; returns its mark id.
+    /// Records that this value passed validation; returns its mark id.
     pub(crate) fn mark_validated1209(&self) -> u64 {
         self.mark1209.set()
     }
@@ -182,7 +182,7 @@ impl PreparedShader {
 }
 pub const GRAPHICS_SCHEMA: &str = "d2r-iridia50-graphics-v1";
 
-/// deps-opus 1209: what a validated [`PreparedGraphics`] was: its own fields and the mark ids of its
+/// What a validated [`PreparedGraphics`] was: its own fields and the mark ids of its
 /// two shaders. The fields of `PreparedGraphics` are public, so a clone can be changed (another
 /// profile, linkage or shader); such a value no longer matches its seal and is validated again.
 struct GraphicsSeal1209 {
@@ -193,7 +193,7 @@ struct GraphicsSeal1209 {
     vertex: u64,
     fragment: u64,
 }
-/// deps-opus 1209: the process-local validation seal of a [`PreparedGraphics`] (not serialized,
+/// The process-local validation seal of a [`PreparedGraphics`] (not serialized,
 /// compared or printed; a clone keeps it; a deserialized value starts unsealed).
 #[derive(Default)]
 pub(crate) struct GraphicsMark1209(std::sync::Mutex<Option<std::sync::Arc<GraphicsSeal1209>>>);
@@ -223,11 +223,11 @@ pub struct PreparedGraphics {
     pub vertex: PreparedShader,
     pub fragment: PreparedShader,
     pub linkage: LinkManifest,
-    /// deps-opus 1209: see [`GraphicsMark1209`].
+    /// See [`GraphicsMark1209`].
     #[serde(skip)]
     mark1209: GraphicsMark1209,
 }
-/// Same output as the derived form before deps-opus 1209 (the seal is not printed).
+/// Same output as the derived form (the seal is not printed).
 impl std::fmt::Debug for PreparedGraphics {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("PreparedGraphics")
@@ -241,7 +241,7 @@ impl std::fmt::Debug for PreparedGraphics {
     }
 }
 impl PreparedGraphics {
-    /// deps-opus 1209: this value, as it is now, passed validation in this process: its seal names
+    /// This value, as it is now, passed validation in this process: its seal names
     /// its current shaders and its other fields compare equal (structure only, no hash).
     pub(crate) fn validated1209(&self) -> bool {
         self.mark1209.get().is_some_and(|s| {
@@ -255,7 +255,7 @@ impl PreparedGraphics {
                 && s.linkage == self.linkage
         })
     }
-    /// deps-opus 1209: record that this value passed validation (validating a graphics artifact
+    /// Records that this value passed validation (validating a graphics artifact
     /// validates both of its shaders, so they are marked too).
     pub(crate) fn mark_validated1209(&self) {
         let seal = GraphicsSeal1209 {

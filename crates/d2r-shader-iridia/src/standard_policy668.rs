@@ -56,7 +56,7 @@ pub(crate)fn contract(stage:Stage,c:&CallerContract,projected:bool)->Result<()>{
 pub(crate) fn contract_with_shadows(stage: Stage, c: &CallerContract, projected: bool, shadows: bool) -> Result<()> {
     contract_variant(stage, c, projected, shadows, false)
 }
-/// terrain-opus decals1209: `decals` = the map decal receiver (`standard_map1129::DECAL_PROFILE`): on top of the shadow
+/// `decals` = the map decal receiver (`standard_map1129::DECAL_PROFILE`): on top of the shadow
 /// receiver, t30 / t31 / t32 are physical float 2D arrays (their source declaration) instead of typed NULLs.
 pub(crate) fn contract_variant(stage: Stage, c: &CallerContract, projected: bool, shadows: bool, decals: bool) -> Result<()> {
     need(shadows || !decals, "the decal receiver is a shadow receiver variant")?;
@@ -187,7 +187,7 @@ pub(crate)fn cached(p:&PreparedShader)->Result<()>{
         if let K::TypedBuffer{view,..}=&mut r.resource{view.source_num_elements=22;view.source_resource_bytes=352;}assert!(contract(Stage::Fragment,&bad,false).is_err());
         let mut bad=good;bad.resources.retain(|r|!(r.class==C::ShaderResource&&r.register==35));assert!(contract(Stage::Fragment,&bad,false).is_err());
     }
-    /// terrain-opus decals1209: the decal receiver accepts t30..t32 only as float 2D arrays, and only with the shadow inputs.
+    /// The decal receiver accepts t30..t32 only as float 2D arrays, and only with the shadow inputs.
     #[test]fn decal_receiver_takes_t30_to_t32_as_float_arrays(){
         let mut decal=physical(false);
         for r in decal.resources.iter_mut(){if let K::Texture{arrayed,sample,..}=&mut r.resource{

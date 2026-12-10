@@ -609,7 +609,7 @@ fn analyze_with_interface(m: &naga::Module, f: &naga::Function, seeds: &[Seed], 
                         unknown
                     }
                 }
-                // 849b: also the source module's exact float sign flip (D3D negate modifier).
+                // Also the source module's exact float sign flip (D3D negate modifier).
                 E::Unary { op: naga::UnaryOperator::Negate, expr }
                     if self.types[&expr.index()] == self.types[&h.index()]
                     && matches!(self.types[&h.index()], naga::TypeInner::Scalar(naga::Scalar { kind: naga::ScalarKind::Float, width: 4 }) | naga::TypeInner::Vector { scalar: naga::Scalar { kind: naga::ScalarKind::Float, width: 4 }, .. }) => {

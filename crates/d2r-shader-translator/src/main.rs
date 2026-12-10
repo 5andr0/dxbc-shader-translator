@@ -97,7 +97,7 @@ enum Cap {
     MapAlpha(g::caller_projection::map_alpha_threshold1129::MapAlphaThresholdCapability1129),
     MapStandard(g::caller_projection::standard_map1129::MapStandardCapability1129),
     MapVariant(g::caller_projection::map_variant_body1153::MapVariantBodyCapability1153),
-    MapLava(g::caller_projection::map_lava1261::MapLavaCapability1261), // rof1261 HOOK
+    MapLava(g::caller_projection::map_lava1261::MapLavaCapability1261),
 }
 impl Cap {
     fn caller(&self) -> Result<&g::caller_projection::CallerCapability, String> {
@@ -471,7 +471,7 @@ fn run(root: &Path, req_path: &Path, own: &str) -> Result<RunOutcome, String> {
     Ok(RunOutcome::Written)
 }
 
-/// serve1204: one process for many requests. Reads one request file path per line from standard input, runs it as
+/// One process for many requests. Reads one request file path per line from standard input, runs it as
 /// `run` does (same checks, same result file) and answers one line on standard output: the mark
 /// [`rpc::SERVE_ANSWER`] and `ok` / `ok_null`, or `err` when the run failed or panicked (the mark sets the answer apart from
 /// anything a translation prints). The viewer then runs that request again as a `run` process, which prints the error as before,
@@ -517,11 +517,11 @@ fn stop_when_stdin_closes() {
     });
 }
 fn warm(root: &Path, own: &str) -> Result<(usize, usize), String> {
-    // clientload1300: a program's scoped list (`rpc::start_warm_program`) replaces the whole request log.
+    // A program's scoped list (`rpc::start_warm_program`) replaces the whole request log.
     let list = std::env::var_os(rpc::WARM_LIST_ENV).filter(|v| !v.is_empty()).map(std::path::PathBuf::from).unwrap_or_else(|| root.join("requests.log"));
     let log = std::fs::read_to_string(list).unwrap_or_default();
     let dir = rpc::translator_dir(root, own);
-    // loadperf1204: requests written with another request schema (an earlier or later program build beside this
+    // Requests written with another request schema (an earlier or later program build beside this
     // translator) cannot be run by this build; the schema is part of a request's key, so this build is never asked
     // for them either. They were copied into this build's folder and refused at every start (3,264 error lines per
     // run after the v2 schema). Their keys are kept in one list of this build, so a later warm-up skips them

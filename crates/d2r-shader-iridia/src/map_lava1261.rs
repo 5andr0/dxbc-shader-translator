@@ -1,5 +1,5 @@
 //! The original LavaMaterial pair (`vs_lava_v` / `ps_lava_p`, the River of Flame flow surface) for
-//! the streamed map, as a separately named authority (rof1261).
+//! the streamed map, as a separately named authority.
 //!
 //! It is the structural rule of `map_variant_body1153`, under its own name. `ps_lava_p` declares the
 //! terrain-family slot group of `ps_water_p` with t11..t14 as Texture2DArray and no t43. The map host
