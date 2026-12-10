@@ -62,6 +62,11 @@ impl CallerCapability {
         let info: SealInfo = rpc::call_s(Request::Seal { cap: recipe.clone() })?;
         Ok(Self { evidence: sealed(&recipe, info)?, recipe })
     }
+    pub fn seal_act1_select_skin1300(fixtures: Vec<NullImageFixture>) -> std::result::Result<Self, String> {
+        let recipe = CapRecipe::Act1SelectSkin { fixtures };
+        let info: SealInfo = rpc::call_s(Request::Seal { cap: recipe.clone() })?;
+        Ok(Self { evidence: sealed(&recipe, info)?, recipe })
+    }
     pub fn seal_waves(images: Vec<NullImageFixture>, buffers: Vec<NullBufferFixture>) -> std::result::Result<Self, String> {
         let recipe = CapRecipe::Waves { images, buffers };
         let info: SealInfo = rpc::call_s(Request::Seal { cap: recipe.clone() })?;
@@ -94,6 +99,11 @@ pub mod standard_map1129 {
     use super::*;
     pub const PROFILE: &str = "map-standard-typed-null1129-v1";
     pub const RULE: &str = "map-standard-typed-null1129-v1";
+    pub const SHADOW_PROFILE: &str = "map-standard-shadow-receiver1129-v1";
+    pub const SHADOW_NULLS: [u32; 10] = [30, 31, 32, 33, 41, 44, 45, 46, 47, 48];
+    /// terrain-opus decals1209: the shadow receiver with t30..t32 physical (the decal receiver).
+    pub const DECAL_PROFILE: &str = "map-standard-decal-receiver1209-v1";
+    pub const DECAL_NULLS: [u32; 7] = [33, 41, 44, 45, 46, 47, 48];
     pub const RECEIPT_KEY: &str = "map_standard1129";
     pub const HOST: &str = "map-host-typed-null-descriptors-default-slots-v1";
     pub struct MapStandardCapability1129 {
@@ -144,6 +154,8 @@ macro_rules! map_null_capability {
 }
 map_null_capability!(map_alpha_threshold1129, MapAlphaThresholdCapability1129, MapAlpha, "map-alpha-threshold-typed-null1129-v1", "map-alpha-threshold-typed-null1129-v1", "Constants of the map alpha-threshold authority (d2r-shader-iridia map_alpha_threshold1129.rs); seal in the translator.");
 map_null_capability!(map_variant_body1153, MapVariantBodyCapability1153, MapVariant, "map-variant-body-typed-null1153-v1", "map-variant-body-typed-null1153-v1", "Constants of the map variant-body authority (d2r-shader-iridia map_variant_body1153.rs); seal in the translator.");
+// rof1261 HOOK: the LavaMaterial pair authority.
+map_null_capability!(map_lava1261, MapLavaCapability1261, MapLava, "map-lava-typed-null1261-v1", "map-lava-typed-null1261-v1", "Constants of the map LavaMaterial authority (d2r-shader-iridia map_lava1261.rs); seal in the translator.");
 
 pub mod foliage_policy883 {
     //! The project's own Foliage23 policy constants and pure helpers (copied from d2r-shader-iridia

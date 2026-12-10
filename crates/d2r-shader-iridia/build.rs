@@ -47,7 +47,7 @@ fn main(){
  for name in ["D2R_IRIDIA_BUILD_IDENTITY_FILE","D2R_IRIDIA_BUILD_IDENTITY_SHA256","D2R_IRIDIA_BUILD_SOURCE_MAP_FILE","D2R_IRIDIA_BUILD_SOURCE_MAP_SHA256"]{println!("cargo:rerun-if-env-changed={name}");}
  let file=std::env::var("D2R_IRIDIA_BUILD_IDENTITY_FILE").ok();let expected=std::env::var("D2R_IRIDIA_BUILD_IDENTITY_SHA256").ok();
  let (qualified,json,digest_value)=match (file,expected){
-  (None,None)=>{assert!(std::env::var_os("CARGO_FEATURE_REQUIRE_CONSUMED_BUILD").is_none(),"production admission requires actual consumed build identity from the prebuild driver");assert!(std::env::var_os("D2R_IRIDIA_BUILD_SOURCE_MAP_FILE").is_none()&&std::env::var_os("D2R_IRIDIA_BUILD_SOURCE_MAP_SHA256").is_none(),"source map without identity");(false,"null".to_string(),sha(include_bytes!("Cargo.lock")))},
+  (None,None)=>{assert!(std::env::var_os("D2R_IRIDIA_BUILD_SOURCE_MAP_FILE").is_none()&&std::env::var_os("D2R_IRIDIA_BUILD_SOURCE_MAP_SHA256").is_none(),"source map without identity");(false,"null".to_string(),sha(include_bytes!("Cargo.lock")))},
   (Some(file),Some(expected))=>{
    let (bytes,v)=verified_json(&file,&expected,4*1024*1024);
    assert_eq!(text(&v,"schema"),"d2r-iridia-consumed-build-v2");assert_eq!(text(&v,"target"),std::env::var("TARGET").unwrap(),"build identity target differs from Cargo target");

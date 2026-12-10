@@ -308,6 +308,57 @@ pub fn prepare_controlled_graphics104(
         None,
     )
 }
+/// Only this typed entry point admits the finite background domain. Every call
+/// rechecks immutable ownership and re-derives the projection from the real lift.
+#[cfg(feature = "retained-background438")]
+#[allow(clippy::too_many_arguments)]
+pub fn prepare_background_graphics438(
+    vs: &SourceShader,
+    ps: &SourceShader,
+    vertex: &CallerContract,
+    physical_fragment: &CallerContract,
+    draw: &DrawContract,
+    target: &TargetContract,
+    owner: &std::sync::Arc<crate::background_guard438::BackgroundOwnedInputs438>,
+    cap: &crate::background_guard438::BackgroundGuardCapability438,
+) -> Result<PreparedGraphics> {
+    cap.recheck(owner, vs, ps)?;
+    crate::background_guard438::validate_physical(physical_fragment)?;
+    let (mut p, _) = crate::prepare::bound_controlled_program104(ps, physical_fragment)?;
+    let (fragment, _) =
+        projected_program_contract_impl438(&mut p, physical_fragment, cap.null39(), Some(cap))?;
+    prepare_graphics_impl104(
+        "standard-rock0-source-profile-v1",
+        vs,
+        ps,
+        vertex,
+        &fragment,
+        draw,
+        target,
+        Some(cap.null39()),
+        true,
+        Some((owner, cap)),
+        None,
+        None,
+        None,
+    )
+}
+/// CPU evidence of the actual composed preparation pass, before payload emission.
+#[cfg(feature = "retained-background438")]
+pub fn audit_background_projection438(
+    vs: &SourceShader,
+    ps: &SourceShader,
+    physical: &CallerContract,
+    owner: &std::sync::Arc<crate::background_guard438::BackgroundOwnedInputs438>,
+    cap: &crate::background_guard438::BackgroundGuardCapability438,
+) -> Result<serde_json::Value> {
+    cap.recheck(owner, vs, ps)?;
+    crate::background_guard438::validate_physical(physical)?;
+    let (mut p, _) = crate::prepare::bound_controlled_program104(ps, physical)?;
+    let (contract, report) =
+        projected_program_contract_impl438(&mut p, physical, cap.null39(), Some(cap))?;
+    Ok(json!({"background":cap.evidence(),"caller":contract,"projection":report}))
+}
 #[allow(clippy::too_many_arguments)]
 fn prepare_graphics_impl104(
     profile: &str,
@@ -373,16 +424,16 @@ fn prepare_graphics_impl104(
         None
     };
     // The separately sealed map Standard authority (standard_map1129).
-    let map_standard1129 = if profile == crate::caller_projection::standard_map1129::PROFILE {
-        use crate::caller_projection::standard_map1129 as map;
+    use crate::caller_projection::standard_map1129 as map;
+    let map_standard1129 = if matches!(profile, map::PROFILE | map::SHADOW_PROFILE | map::DECAL_PROFILE) {
         let cap = fragment_projection.ok_or_else(|| Error::Identity("MapStandard1129 sealed map capability required".into()))?;
         if !controlled || background.is_some() || standard.is_some() || active_background.is_some() || foliage.is_some() {
             return Err(Error::Identity("MapStandard1129 exact controlled projection capability required".into()));
         }
-        map::evidence(cap.evidence())?;
-        map::contract(Stage::Vertex, vertex, false)?;
-        map::contract(Stage::Fragment, fragment, true)?;
-        Some(map::impl_receipt())
+        let variant = map::evidence(cap.evidence())?;
+        map::contract(Stage::Vertex, vertex, false, variant)?;
+        map::contract(Stage::Fragment, fragment, true, variant)?;
+        Some(map::impl_receipt(profile))
     } else { None };
     let water649 = if profile == crate::caller_projection::water_policy649::PROFILE {
         if !controlled || background.is_some() { return Err(Error::Identity("Water649 requires controlled original preparation".into())); }
@@ -529,7 +580,7 @@ fn prepare_graphics_impl104(
     ]);
     if active_background.is_some(){passes.insert(crate::caller_projection::background_policy677::RULE.into(),1);}
     if foliage.is_some(){passes.insert(crate::caller_projection::foliage_policy883::RULE.into(),1);}
-    if map_standard1129.is_some(){passes.insert(crate::caller_projection::standard_map1129::RULE.into(),1);}
+    if map_standard1129.is_some(){passes.insert(profile.into(),1);}
     if standard.is_some() {
         passes.insert(crate::caller_projection::standard_policy668::RULE.into(), 1);
     }
@@ -626,12 +677,14 @@ pub fn prepare_standard_map_graphics1129(
     cap: &crate::caller_projection::standard_map1129::MapStandardCapability1129,
 ) -> Result<PreparedGraphics> {
     use crate::caller_projection::standard_map1129 as map;
-    map::contract(Stage::Vertex, vertex, false)?;
-    map::contract(Stage::Fragment, physical_fragment, false)?;
+    let variant = map::evidence(cap.projection().evidence())?;
+    let profile = variant.profile();
+    map::contract(Stage::Vertex, vertex, false, variant)?;
+    map::contract(Stage::Fragment, physical_fragment, false, variant)?;
     cap.recheck(vs, ps)?;
     let (mut program, _) = crate::prepare::bound_controlled_program104(ps, physical_fragment)?;
     let (fragment, _) = projected_program_contract(&mut program, physical_fragment, cap.projection())?;
-    prepare_graphics_impl104(map::PROFILE, vs, ps, vertex, &fragment, draw, target,
+    prepare_graphics_impl104(profile, vs, ps, vertex, &fragment, draw, target,
         Some(cap.projection()), true, None, None, None, None)
 }
 

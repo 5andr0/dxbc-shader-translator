@@ -10,6 +10,9 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     path::Path,
 };
+/// Test modules read the private sources (the fs import left the library in 37b7205a1).
+#[cfg(test)]
+use std::fs;
 
 pub const REVISION: &str = "terrain53-actual-scene40-bank16off-71-result-projection-v1";
 const NULL: &[u32] = &[33, 39, 40, 44, 45, 46, 47, 48];
@@ -596,8 +599,15 @@ pub struct PreparedPixel {
     pub physical_null_substitutes: bool,
     pub current_world_or_gpu_authority: bool,
 }
+#[cfg(feature = "witness")]
+#[path = "terrain_scene_witness.rs"]
+mod witness;
+#[cfg(feature = "witness")]
+pub use witness::{SceneWitness, load_manifest, prepare_pixel, validate_pixel};
+#[cfg(not(feature = "witness"))]
 pub use witness_absent::{SceneWitness, load_manifest, prepare_pixel, validate_pixel};
 /// Build without the Scene40 witness development check: the witness type has no values.
+#[cfg(not(feature = "witness"))]
 mod witness_absent {
     use super::*;
     pub enum SceneWitness {}
@@ -739,3 +749,10 @@ pub fn prepare_pixel_from_sources(s: &Sources) -> Result<PreparedPixel, ShaderEr
 #[path = "terrain_scene_shadow895.rs"]
 pub mod shadow895;
 
+/// Decal receiver variant (diablo1121 D4): t39 and t30..t32 physical, bit-16 decal loop kept.
+#[path = "terrain_scene_decal1160.rs"]
+pub mod decal1160;
+
+#[cfg(test)]
+#[path = "terrain_scene_tests.rs"]
+mod tests;

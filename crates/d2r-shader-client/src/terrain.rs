@@ -39,7 +39,14 @@ pub mod terrain_iridia {
                 let bytes = read(&p.path)?;
                 files.insert(p.path.clone(), rpc::blob(&bytes).map_err(|m| ShaderError::Io(std::io::Error::other(m)))?);
             }
-            rpc::call_shader::<()>(Request::TerrainLoad { files: files.clone() })?;
+            let load_req = Request::TerrainLoad { files: files.clone() };
+            let prefix_req = Request::TerrainPrefix { files: files.clone() };
+            // When TerrainPrefix for these exact source blobs is already in the translator cache,
+            // those blobs were already loaded and validated by the translator; skip the redundant
+            // void TerrainLoad subprocess on warm restarts.
+            if !rpc::cached_request_exists1204(&prefix_req) {
+                rpc::call_shader::<()>(load_req)?;
+            }
             Ok(Self { files })
         }
     }
@@ -69,18 +76,80 @@ pub mod terrain_iridia {
         pub spirv: Vec<u8>,
     }
 
+    /// deps-opus 1209 (user rule: no hashing of data at load time or at runtime): the prefixes this
+    /// process knows valid for their sources (the translator validated them), compared structurally
+    /// (sources, prefix value and SPIR-V; no hash). This replaces the validated set keyed by the
+    /// SHA-256 of `(files, wire)`; a prefix that differs in any field is validated by the translator.
+    fn validated_prefixes1209() -> &'static std::sync::Mutex<Vec<(BTreeMap<String, String>, PrefixWire)>> {
+        static SET: std::sync::OnceLock<std::sync::Mutex<Vec<(BTreeMap<String, String>, PrefixWire)>>> = std::sync::OnceLock::new();
+        SET.get_or_init(Default::default)
+    }
+    fn is_validated_prefix1209(files: &BTreeMap<String, String>, w: &PrefixWire) -> bool {
+        let set = validated_prefixes1209().lock().unwrap_or_else(|p| p.into_inner());
+        set.iter().any(|(f, v)| f == files && v.spirv == w.spirv && v.prefix == w.prefix)
+    }
+    fn mark_validated_prefix1209(files: &BTreeMap<String, String>, w: PrefixWire) {
+        if !is_validated_prefix1209(files, &w) {
+            validated_prefixes1209().lock().unwrap_or_else(|p| p.into_inner()).push((files.clone(), w));
+        }
+    }
+
     pub fn prepare_prefix(s: &Sources) -> Result<PreparedPrefix, ShaderError> {
         let w: PrefixWire = rpc::call_shader(Request::TerrainPrefix { files: s.files.clone() })?;
-        let mut p: PreparedPrefix = rpc::decode("terrain_prefix", w.prefix).map_err(|m| ShaderError::Io(std::io::Error::other(m)))?;
-        p.spirv = w.spirv;
+        let mut p: PreparedPrefix = rpc::decode("terrain_prefix", w.prefix.clone()).map_err(|m| ShaderError::Io(std::io::Error::other(m)))?;
+        p.spirv = w.spirv.clone();
+        // The translator ran validate_prefix before answering TerrainPrefix.
+        mark_validated_prefix1209(&s.files, w);
         Ok(p)
     }
     /// The translator prepares the prefix again, requires it to equal `p` and runs the GPL check.
     pub fn validate_prefix(s: &Sources, p: &PreparedPrefix) -> Result<(), ShaderError> {
         let io = |m: String| ShaderError::Io(std::io::Error::other(m));
         let wire = PrefixWire { prefix: serde_json::to_value(p).map_err(|e| io(e.to_string()))?, spirv: p.spirv.clone() };
-        let prefix = rpc::blob(&serde_json::to_vec(&wire).map_err(|e| io(e.to_string()))?).map_err(io)?;
-        rpc::call_shader(Request::TerrainValidatePrefix { files: s.files.clone(), prefix })
+        if is_validated_prefix1209(&s.files, &wire) {
+            return Ok(());
+        }
+        // A miss: the translator validates (the temporary blob is named by its SHA-256 there).
+        let wire_bytes = serde_json::to_vec(&wire).map_err(|e| io(e.to_string()))?;
+        let r = rpc::with_temp_blob1204(&wire_bytes, |prefix| {
+            rpc::call_shader(Request::TerrainValidatePrefix { files: s.files.clone(), prefix })
+        })
+        .map_err(io)?;
+        if r.is_ok() {
+            mark_validated_prefix1209(&s.files, wire);
+        }
+        r
+    }
+
+    /// deps-opus 1209: a validated prefix is recognised by structure, never by a hash; any change
+    /// of sources, prefix value or SPIR-V is not recognised.
+    #[cfg(test)]
+    mod validated_prefix_tests1209 {
+        use super::*;
+
+        #[test]
+        fn prefixes_compare_by_structure1209() {
+            let files: BTreeMap<String, String> = [("a".to_string(), "1".repeat(64))].into_iter().collect();
+            let w = PrefixWire { prefix: serde_json::json!({"revision": "r", "lifts": [1, 2]}), spirv: vec![3, 2, 35, 7, 1] };
+            let tag = format!("prefix-test-{}", std::process::id());
+            let mut mine = w.clone();
+            mine.prefix["tag"] = Value::String(tag);
+            assert!(!is_validated_prefix1209(&files, &mine));
+            mark_validated_prefix1209(&files, mine.clone());
+            assert!(is_validated_prefix1209(&files, &mine));
+            let mut other = mine.clone();
+            other.spirv[0] ^= 1;
+            assert!(!is_validated_prefix1209(&files, &other), "SPIR-V differs");
+            let mut other = mine.clone();
+            other.prefix["lifts"] = serde_json::json!([1]);
+            assert!(!is_validated_prefix1209(&files, &other), "prefix differs");
+            let mut other_files = files.clone();
+            other_files.insert("b".into(), "2".repeat(64));
+            assert!(!is_validated_prefix1209(&other_files, &mine), "sources differ");
+            let n = validated_prefixes1209().lock().unwrap().len();
+            mark_validated_prefix1209(&files, mine);
+            assert_eq!(validated_prefixes1209().lock().unwrap().len(), n, "marking again adds nothing");
+        }
     }
 
     pub mod terrain_scene {
@@ -115,7 +184,7 @@ pub mod terrain_iridia {
             Ok(SceneWitness { path })
         }
         pub fn prepare_pixel(s: &Sources, w: &SceneWitness) -> Result<PreparedPixel, ShaderError> {
-            rpc::call_shader(Request::TerrainPixel { files: s.files.clone(), witness: Some(w.path.clone()), shadow: false })
+            rpc::call_shader(Request::TerrainPixel { files: s.files.clone(), witness: Some(w.path.clone()), shadow: false, decals: false })
         }
         /// The in-process `validate_pixel` prepares the pixel program again from the same
         /// sources and witness and requires the same serde bytes. Here that preparation runs in the translator
@@ -129,15 +198,25 @@ pub mod terrain_iridia {
             Ok(())
         }
         pub fn prepare_pixel_from_sources(s: &Sources) -> Result<PreparedPixel, ShaderError> {
-            rpc::call_shader(Request::TerrainPixel { files: s.files.clone(), witness: None, shadow: false })
+            rpc::call_shader(Request::TerrainPixel { files: s.files.clone(), witness: None, shadow: false, decals: false })
         }
         pub mod shadow895 {
             use super::*;
             pub fn prepare_shadow_pixel(s: &Sources, w: &SceneWitness) -> Result<PreparedPixel, ShaderError> {
-                rpc::call_shader(Request::TerrainPixel { files: s.files.clone(), witness: Some(w.path.clone()), shadow: true })
+                rpc::call_shader(Request::TerrainPixel { files: s.files.clone(), witness: Some(w.path.clone()), shadow: true, decals: false })
             }
             pub fn prepare_shadow_pixel_from_sources(s: &Sources) -> Result<PreparedPixel, ShaderError> {
-                rpc::call_shader(Request::TerrainPixel { files: s.files.clone(), witness: None, shadow: true })
+                rpc::call_shader(Request::TerrainPixel { files: s.files.clone(), witness: None, shadow: true, decals: false })
+            }
+        }
+        /// diablo1121 D4: decal receiver variant (t39 and t30..t32 physical; translator `decal1160`).
+        pub mod decal1160 {
+            use super::*;
+            pub fn prepare_decal_pixel(s: &Sources, w: &SceneWitness, shadow: bool) -> Result<PreparedPixel, ShaderError> {
+                rpc::call_shader(Request::TerrainPixel { files: s.files.clone(), witness: Some(w.path.clone()), shadow, decals: true })
+            }
+            pub fn prepare_decal_pixel_from_sources(s: &Sources, shadow: bool) -> Result<PreparedPixel, ShaderError> {
+                rpc::call_shader(Request::TerrainPixel { files: s.files.clone(), witness: None, shadow, decals: true })
             }
         }
     }

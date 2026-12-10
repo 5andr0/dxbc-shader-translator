@@ -1,7 +1,9 @@
 //! Exact source -> emitted sample -> importer result -> protected use. No sample evaluation.
 use iridia::precision::{ProducerRole,reference};
 use iridia_naga as ir;
-#[path = "../../../.patched/iridia-0.5.0-3cbe8f570937/src/precision/exact_eval.rs"]
+// iridia_exact_eval.rs: the iridia fork's iridia/src/precision/exact_eval.rs, compiled here against
+// naga (d2r-shader-translator tests/iridia_exact_eval_copy.rs keeps the copy equal).
+#[path = "iridia_exact_eval.rs"]
 #[allow(dead_code)]mod imported_eval;
 #[derive(Clone,Debug)]pub struct JoinedSampleUse648{pub consumer_word:usize,pub source_operand:usize,pub source_lane:u8,pub consumer:naga::correspondence::ExpressionRef,pub operand:(u32,naga::correspondence::ExpressionRef),pub lane:u8}
 #[derive(Clone,Debug)]pub struct JoinedSample648{pub source:ir::correspondence::ExpressionRef,pub emitted:crate::sample_emit648::EmittedSample648,pub imported:naga::correspondence::ExpressionRef,pub sample:naga::correspondence::ExpressionRef,pub uses:Vec<JoinedSampleUse648>,pub analysis:imported_eval::Analysis}

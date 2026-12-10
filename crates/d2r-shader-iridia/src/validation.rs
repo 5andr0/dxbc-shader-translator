@@ -6,6 +6,12 @@ use crate::resource_contract::{BindingManifest, CallerContract, ResourceContract
 use crate::stage_link::{DrawContract,DrawManifest,LinkManifest,DRAW_REVISION,LINK_REVISION};
 use naga::{AddressSpace,Binding,ImageClass,ImageDimension,ScalarKind,TypeInner};
 use std::collections::{BTreeMap,BTreeSet};
+#[cfg(test)]
+#[path = "uniform122_tests.rs"]
+mod uniform122_tests;
+#[cfg(test)]
+#[path = "spirv_link883_tests.rs"]
+mod spirv_link883_tests;
 
 fn bad(s:impl Into<String>)->Error {Error::Identity(format!("prepared reflection: {}",s.into()))}
 fn module(p:&PreparedShader)->Result<naga::Module> {
@@ -74,6 +80,18 @@ pub(crate) fn storage_buffer_transport_module(m:&naga::Module,caller:&CallerCont
         out.push(serde_json::json!({"group":r.group,"binding":r.binding,"source_access":access,"wgsl_access":actual_name,"entrypoint_reads":read,"rule":rule}));
     }}
     Ok(serde_json::json!(out))
+}
+
+#[cfg(test)]mod storage_transport_tests {
+    use super::*;
+    use crate::resource_contract::{ResourceContract,BufferView};
+    #[test]fn source_write_buffer_requires_no_loads_after_wgsl_access_transport(){
+        let c=CallerContract{revision:RESOURCE_REVISION.into(),resources:vec![ResourceContract{class:RegisterClass::UnorderedAccess,register:0,space:0,count:1,group:2,binding:96,resource:K::StorageBuffer{access:"write".into(),stride_bytes:4,view:BufferView{source_first_element:0,source_num_elements:2,source_stride_bytes:4,source_resource_bytes:8}}}]};
+        let write="@group(2) @binding(96) var<storage,read_write> u:array<u32>;@compute @workgroup_size(1) fn main(){u[0]=1u;}";
+        let report=storage_buffer_transport(write,&c).unwrap();assert_eq!(report[0]["entrypoint_reads"],false);assert_eq!(report[0]["wgsl_access"],"read_write");
+        let read=write.replace("u[0]=1u;","u[0]=u[1];");assert!(storage_buffer_transport(&read,&c).is_err());
+        let mut wrong=c.clone();if let K::StorageBuffer{access,..}=&mut wrong.resources[0].resource{*access="read".into()};assert!(storage_buffer_transport(write,&wrong).is_err());
+    }
 }
 
 pub(crate) fn validate_prepared(p:&PreparedShader)->Result<()> {

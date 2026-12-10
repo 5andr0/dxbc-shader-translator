@@ -108,3 +108,27 @@ pub fn extract_original(identity: &SourceIdentity, read: impl FnOnce(&str)->Resu
     Ok(SourceShader { identity:identity.clone(), bytes:Arc::from(slice) })
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn fixture() -> (SourceIdentity, Vec<u8>) {
+        let mut bytes=b"DXBC".to_vec();bytes.resize(40,0);
+        (SourceIdentity { path:"data/test.bin".into(),resource_sha256:sha256(&bytes),resource_bytes:40,offset:0,byte_count:40,dxbc_sha256:sha256(&bytes),stage:Stage::Vertex }, bytes)
+    }
+    #[test] fn authenticates_both_resource_and_slice_before_lift() {
+        let (id,bytes)=fixture(); let s=extract_original(&id, |_|Ok(bytes.clone())).unwrap();
+        let c=s.clone(); assert!(Arc::ptr_eq(&s.shared_bytes(),&c.shared_bytes()));
+        let mut changed=bytes.clone();changed[39]=1;
+        assert!(matches!(extract_original(&id, |_|Ok(changed)),Err(Error::Identity(_))));
+        let mut wrong=id.clone();wrong.dxbc_sha256="0".repeat(64);
+        assert!(matches!(extract_original(&wrong, |_|Ok(bytes)),Err(Error::Identity(_))));
+    }
+    #[test] fn bounded_invalid_identity_never_reads_source() {
+        let(id,_)=fixture();
+        for path in ["../x","/x","C:/x","data/./x","data//x","data\\x"] {
+            let mut bad=id.clone();bad.path=path.into();assert!(extract_original(&bad, |_|panic!("reader called")).is_err());
+        }
+        let mut bad=id;bad.offset=u64::MAX;
+        assert!(extract_original(&bad, |_|panic!("reader called")).is_err());
+    }
+}

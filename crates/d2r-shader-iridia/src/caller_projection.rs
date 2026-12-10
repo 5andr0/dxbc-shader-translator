@@ -75,6 +75,12 @@ impl CallerCapability {
         if slots!=[4,5,8]{return Err("complete canonical Waves NULL buffer set required".into())}
         cap.evidence.null_buffers=buffers;Ok(cap)
     }
+    /// Act I Character Select owns a real spot-shadow array. Keep every other Skin152 NULL rule.
+    pub fn seal_act1_select_skin1300(fixtures: Vec<NullImageFixture>) -> Result<Self, String> {
+        let mut cap = Self::seal("actor177-ActorSkin152-v1", fixtures, None)?;
+        cap.evidence.fixtures.retain(|fixture| fixture.original_register != "ps:t40");
+        Ok(cap)
+    }
     pub fn evidence(&self)->&CallerEvidence{&self.evidence}
 }
 fn policy(p:&str)->Result<(&'static str,Vec<u32>),String>{
@@ -178,7 +184,9 @@ fn validate_image_declaration(p:&Program,g:Handle<ir::GlobalVariable>,slot:u32,p
 pub(crate) fn apply_caller_projection(original:&mut Program,cap:&CallerCapability)->Result<CallerProjectionReport,String>{
     if cap.evidence.profile==background_policy677::PROFILE{return background_policy677::apply(original,cap).map_err(|e|e.to_string());}
     if cap.evidence.profile==standard_policy668::PROFILE{return standard_policy668::apply(original,cap).map_err(|e|e.to_string());}
-    if cap.evidence.profile==standard_map1129::PROFILE{return standard_map1129::apply(original,cap).map_err(|e|e.to_string());}
+    if matches!(cap.evidence.profile.as_str(), standard_map1129::PROFILE | standard_map1129::SHADOW_PROFILE | standard_map1129::DECAL_PROFILE) {
+        return standard_map1129::apply(original,cap).map_err(|e|e.to_string());
+    }
     if cap.evidence.profile==water_policy649::PROFILE{water_policy649::check_cap(cap).map_err(|e|e.to_string())?;}
     let foliage=cap.evidence.profile==foliage_policy883::PROFILE;
     if foliage{foliage_policy883::evidence(&cap.evidence).map_err(|e|e.to_string())?;}
@@ -187,6 +195,7 @@ pub(crate) fn apply_caller_projection(original:&mut Program,cap:&CallerCapabilit
     // The VariantMaterial body authority (same structural typed-NULL rule).
     let map_variant=cap.evidence.profile==map_variant_body1153::PROFILE;
     if map_variant{map_variant_body1153::evidence(&cap.evidence).map_err(|e|e.to_string())?;}
+    // rof1261: the LavaMaterial pair authority (same structural typed-NULL rule, Water source-null set).
     let map_lava=cap.evidence.profile==map_lava1261::PROFILE;
     if map_lava{map_lava1261::evidence(&cap.evidence).map_err(|e|e.to_string())?;}
     original.precision.validate(&original.module,original.provenance.source_hash.as_deref())?;
@@ -246,9 +255,12 @@ pub(crate) fn apply_caller_projection(original:&mut Program,cap:&CallerCapabilit
 #[path="standard_map1129.rs"] pub mod standard_map1129;
 #[path="map_alpha_threshold1129.rs"] pub mod map_alpha_threshold1129;
 #[path="map_variant_body1153.rs"] pub mod map_variant_body1153;
-#[path="map_lava1261.rs"] pub mod map_lava1261;
+#[path="map_lava1261.rs"] pub mod map_lava1261; // rof1261 HOOK
 
-/// The three-background capability types have no values in this program.
+#[cfg(feature = "retained-background438")]
+#[path="background_policy677.rs"] pub mod background_policy677;
+/// Without `retained-background438` the three-background capability types have no values.
+#[cfg(not(feature = "retained-background438"))]
 pub mod background_policy677 {
     use super::{CallerCapability, CallerProjectionReport};
     use crate::resource_contract::CallerContract;

@@ -24,3 +24,18 @@ pub fn source(stage:u8,path:&str,parent:&str,bytes:u64,offset:u64,count:u64,hash
         _=>return Err("Standard668 unsupported original stage/family".into())};
     if (path,parent,bytes,offset,count,hash)!=(p,h,n,o,c,s){return Err("Standard668 exact original parent/slice/family identity required".into());}Ok(())
 }
+#[cfg(test)]mod tests{
+    use super::*;
+    #[test]fn bounded_original_source_identity_and_wrong_family_stage_refuse(){
+        source(1,"data/hd/shaders/ps_models_p.bin","af7daf1fd88d3e76460e2a22e497eedcd3e4a4e94299654b21bcf717196d958a",12012288,1360,57752,PS).unwrap();
+        assert!(source(0,"data/hd/shaders/ps_models_p.bin","af7daf1fd88d3e76460e2a22e497eedcd3e4a4e94299654b21bcf717196d958a",12012288,1360,57752,PS).is_err());
+        assert!(source(1,"data/hd/shaders/ps_models_p.bin","label",12012288,1360,57752,PS).is_err());
+        assert!(source(1,"data/hd/shaders/ps_models_p.bin","af7daf1fd88d3e76460e2a22e497eedcd3e4a4e94299654b21bcf717196d958a",12012288,1360,57752,"c3ac426052a491b82f909e73f22ef04f327c7dec1c7230dd614eff2ff3246f27").is_err());
+    }
+    #[test]fn operations_do_not_claim_executed_compare_returns_zero(){
+        assert_eq!(operation(33,"comparison-zero").unwrap(),"UnobservedUnderStandard630Guards");
+        assert_eq!(operation(41,"exact").unwrap(),"DefinedMatchedNullZero");
+        assert!(operation(30,"exact").is_err());assert!(operation(8,"exact").is_err());assert!(operation(34,"exact").is_err());
+        assert!(operation(39,"auto").is_err());assert_eq!(operation_counts(39),Some([10,40,0]));
+    }
+}

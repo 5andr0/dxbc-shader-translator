@@ -1,7 +1,9 @@
 //! Exact unary instruction joins and opaque source-to-consumer endpoints, CPU only.
 use iridia::precision::{ProducerRole, reference};
 use iridia_naga as ir;
-#[path = "../../../.patched/iridia-0.5.0-3cbe8f570937/src/precision/exact_eval.rs"]
+// iridia_exact_eval.rs: the iridia fork's iridia/src/precision/exact_eval.rs, compiled here against
+// naga (d2r-shader-translator tests/iridia_exact_eval_copy.rs keeps the copy equal).
+#[path = "iridia_exact_eval.rs"]
 #[allow(dead_code)] // The shared known-bit entry point is exercised by the MOV carrier.
 mod imported_eval;
 #[derive(Clone, Debug)]

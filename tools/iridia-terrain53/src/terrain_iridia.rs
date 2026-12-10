@@ -251,3 +251,6 @@ pub fn fragment_diagnostic(s: &Sources) -> Result<Value, ShaderError> {
     )
 }
 
+#[cfg(test)]
+#[path = "terrain_iridia_tests.rs"]
+mod tests;

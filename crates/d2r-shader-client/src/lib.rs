@@ -12,6 +12,7 @@
 //!
 //! A missing translator or failed run is an explicit `PRETRANS1177 ERROR`; there is no fallback.
 
+pub mod bundle1204;
 mod cache;
 pub mod caller_projection;
 pub mod payload104;
@@ -137,7 +138,9 @@ pub fn prepare_controlled_compute104(profile: &str, source: &SourceShader, calle
     compute(true, profile, source, caller, target)
 }
 fn compute(controlled: bool, profile: &str, source: &SourceShader, caller: &CallerContract, target: &TargetContract) -> Result<PreparedShader> {
-    call_e(Request::PrepareCompute { controlled, profile: profile.into(), source: src(source)?, caller: caller.clone(), target: target.clone() })
+    let p: PreparedShader = call_e(Request::PrepareCompute { controlled, profile: profile.into(), source: src(source)?, caller: caller.clone(), target: target.clone() })?;
+    rpc::mark_validated_shader1204(&p);
+    Ok(p)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -178,7 +181,7 @@ fn graphics(
     target: &TargetContract,
     projection: Option<&CallerCapability>,
 ) -> Result<PreparedGraphics> {
-    call_e(Request::PrepareGraphics {
+    let p: PreparedGraphics = call_e(Request::PrepareGraphics {
         controlled,
         profile: profile.into(),
         vs: src(vs)?,
@@ -188,7 +191,9 @@ fn graphics(
         draw: draw.clone(),
         target: target.clone(),
         projection: projection.map(|c| c.recipe().clone()),
-    })
+    })?;
+    rpc::mark_validated_graphics1204(&p);
+    Ok(p)
 }
 pub fn prepare_standard_map_graphics1129(
     vs: &SourceShader,
@@ -199,7 +204,7 @@ pub fn prepare_standard_map_graphics1129(
     target: &TargetContract,
     cap: &caller_projection::standard_map1129::MapStandardCapability1129,
 ) -> Result<PreparedGraphics> {
-    call_e(Request::PrepareStandardMap {
+    let p: PreparedGraphics = call_e(Request::PrepareStandardMap {
         vs: src(vs)?,
         ps: src(ps)?,
         vertex: vertex.clone(),
@@ -207,7 +212,9 @@ pub fn prepare_standard_map_graphics1129(
         draw: draw.clone(),
         target: target.clone(),
         cap: cap.recipe.clone(),
-    })
+    })?;
+    rpc::mark_validated_graphics1204(&p);
+    Ok(p)
 }
 #[allow(clippy::too_many_arguments)]
 pub fn prepare_foliage_graphics883(
@@ -219,7 +226,7 @@ pub fn prepare_foliage_graphics883(
     target: &TargetContract,
     cap: &caller_projection::foliage_policy883::Foliage23Capability,
 ) -> Result<PreparedGraphics> {
-    call_e(Request::PrepareFoliage {
+    let p: PreparedGraphics = call_e(Request::PrepareFoliage {
         vs: src(vs)?,
         ps: src(ps)?,
         vertex: vertex.clone(),
@@ -227,7 +234,9 @@ pub fn prepare_foliage_graphics883(
         draw: draw.clone(),
         target: target.clone(),
         cap: cap.recipe.clone(),
-    })
+    })?;
+    rpc::mark_validated_graphics1204(&p);
+    Ok(p)
 }
 pub fn projected_caller_contract(source: &SourceShader, caller: &CallerContract, cap: &CallerCapability) -> Result<CallerContract> {
     call_e(Request::ProjectedCallerContract { source: src(source)?, caller: caller.clone(), cap: cap.recipe().clone() })

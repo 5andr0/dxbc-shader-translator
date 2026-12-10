@@ -1,8 +1,20 @@
-//! Typed NULL texture projection for a LavaMaterial shader pair.
+//! The original LavaMaterial pair (`vs_lava_v` / `ps_lava_p`, the River of Flame flow surface) for
+//! the streamed map, as a separately named authority (rof1261).
 //!
-//! The capability checks the supplied source pair and the host's NULL image bindings. The
-//! projection uses the declared descriptor dimensions and checks that it covers the applicable
-//! shader declarations. Reads of matched NULL SRVs return zero.
+//! It is the structural rule of `map_variant_body1153`, under its own name. `ps_lava_p` declares the
+//! terrain-family slot group of `ps_water_p` with t11..t14 as Texture2DArray and no t43. The map host
+//! binds the Water source-null set (t33, t39, t40, t44..t48, `water_policy649` NULLS) as typed NULL
+//! descriptors, as the water pass does; the program's reads of them are exactly the reviewed
+//! sample forms of the generic projection (t39 50 = 10 exact + 40 comparison, t33 / t40 4
+//! comparison, t44..t48 1 exact each).
+//!
+//! The capability is sealed from (1) the source pair and (2) the host NULL image slots, which must
+//! be the whole Water source-null set. It pins no program hash (structural rule; another patch
+//! prepares as installed). The projection replaces those reads with the Microsoft NULL-SRV result
+//! (zero), exactly as for every other profile, and `coverage` proves no slot of the set is left
+//! declared and unbound.
+//!
+//! No authored-scene, current-host or GPU authority is granted.
 use super::{CallerCapability, CallerEvidence, NullImageFixture, CALLER_REVISION};
 use crate::{Error, Result, SourceIdentity, SourceShader, Stage};
 use serde_json::{json, Value};

@@ -28,6 +28,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 mod transid1177;
+#[cfg(test)]
+mod transid1177_tests;
 mod built1177 {
     include!(concat!(env!("OUT_DIR"), "/translation_build1177.rs"));
 }
@@ -95,7 +97,7 @@ enum Cap {
     MapAlpha(g::caller_projection::map_alpha_threshold1129::MapAlphaThresholdCapability1129),
     MapStandard(g::caller_projection::standard_map1129::MapStandardCapability1129),
     MapVariant(g::caller_projection::map_variant_body1153::MapVariantBodyCapability1153),
-    MapLava(g::caller_projection::map_lava1261::MapLavaCapability1261),
+    MapLava(g::caller_projection::map_lava1261::MapLavaCapability1261), // rof1261 HOOK
 }
 impl Cap {
     fn caller(&self) -> Result<&g::caller_projection::CallerCapability, String> {
@@ -128,6 +130,10 @@ fn build(ctx: &Ctx, r: &CapRecipe) -> Result<R<Cap>, String> {
                 None => None,
             };
             cp::CallerCapability::seal(profile, fixtures, t4.as_deref().map(|t4| cp::UnitConsumedBytes { t4 })).map(Cap::Caller).map_err(WireError::Message)
+        }
+        CapRecipe::Act1SelectSkin { fixtures } => {
+            cp::CallerCapability::seal_act1_select_skin1300(conv("fixtures", fixtures)?)
+                .map(Cap::Caller).map_err(WireError::Message)
         }
         CapRecipe::Waves { images, buffers } => {
             cp::CallerCapability::seal_waves(conv("fixtures", images)?, conv("buffer fixtures", buffers)?).map(Cap::Caller).map_err(WireError::Message)
@@ -233,7 +239,8 @@ fn dispatch(ctx: &Ctx, req: &Request) -> Result<Response, String> {
         Request::PrepareCompute { controlled, profile, source, caller, target } => {
             let s = src!(source);
             let (caller, target): (g::resource_contract::CallerContract, g::TargetContract) = (conv("caller", caller)?, conv("target", target)?);
-            let r = if *controlled { g::prepare_controlled_compute104(profile, &s, &caller, &target) } else { g::prepare_compute(profile, &s, &caller, &target) };
+            let r = if *controlled { g::prepare_controlled_compute104(profile, &s, &caller, &target) } else { g::prepare_compute(profile, &s, &caller, &target) }
+                .and_then(|p| { p.validate_artifact()?; Ok(p) });
             done("prepared shader", r.map_err(gerr))
         }
         Request::PrepareGraphics { controlled, profile, vs, ps, vertex, fragment, draw, target, projection } => {
@@ -252,7 +259,8 @@ fn dispatch(ctx: &Ctx, req: &Request) -> Result<Response, String> {
                 g::prepare_controlled_graphics104(profile, &vs, &ps, &vertex, &fragment, &draw, &target, caller)
             } else {
                 g::prepare_graphics_pair(profile, &vs, &ps, &vertex, &fragment, &draw, &target, caller)
-            };
+            }
+            .and_then(|p| { p.validate_artifact()?; Ok(p) });
             done("prepared graphics", r.map_err(gerr))
         }
         Request::PrepareStandardMap { vs, ps, vertex, physical_fragment, draw, target, cap } | Request::PrepareFoliage { vs, ps, vertex, physical_fragment, draw, target, cap } => {
@@ -264,7 +272,8 @@ fn dispatch(ctx: &Ctx, req: &Request) -> Result<Response, String> {
                 (Request::PrepareStandardMap { .. }, Cap::MapStandard(m)) => g::prepare_standard_map_graphics1129(&vs, &ps, &vertex, &fragment, &draw, &target, m),
                 (Request::PrepareFoliage { .. }, Cap::Foliage(f)) => g::prepare_foliage_graphics883(&vs, &ps, &vertex, &fragment, &draw, &target, f),
                 _ => return Err(transport(format!("{} with a capability of another kind", req.name()))),
-            };
+            }
+            .and_then(|p| { p.validate_artifact()?; Ok(p) });
             done("prepared graphics", r.map_err(gerr))
         }
         Request::ProjectedCallerContract { source, caller, cap } => {
@@ -291,7 +300,7 @@ fn dispatch(ctx: &Ctx, req: &Request) -> Result<Response, String> {
                 Ok(s) => s,
                 Err(e) => return Ok(Response::Err(e)),
             };
-            match t53::prepare_prefix(&s) {
+            match t53::prepare_prefix(&s).and_then(|p| { t53::validate_prefix(&s, &p)?; Ok(p) }) {
                 Ok(p) => ok(value("prefix", &t53_prefix_wire(&p)?)?),
                 Err(e) => Ok(Response::Err(e.into())),
             }
@@ -319,15 +328,17 @@ fn dispatch(ctx: &Ctx, req: &Request) -> Result<Response, String> {
             };
             done("witness", t53::terrain_scene::load_manifest(&s, Path::new(witness)).map(|_| ()).map_err(WireError::from))
         }
-        Request::TerrainPixel { files, witness, shadow } => {
+        Request::TerrainPixel { files, witness, shadow, decals } => {
             let s = match terrain_sources(ctx, files)? {
                 Ok(s) => s,
                 Err(e) => return Ok(Response::Err(e)),
             };
             use t53::terrain_scene as ts;
-            let r = match witness {
-                Some(w) => ts::load_manifest(&s, Path::new(w)).and_then(|w| if *shadow { ts::shadow895::prepare_shadow_pixel(&s, &w) } else { ts::prepare_pixel(&s, &w) }),
-                None => if *shadow { ts::shadow895::prepare_shadow_pixel_from_sources(&s) } else { ts::prepare_pixel_from_sources(&s) },
+            let r = match (witness, *shadow, *decals) {
+                (Some(w), sh, true) => ts::load_manifest(&s, Path::new(w)).and_then(|w| ts::decal1160::prepare_decal_pixel(&s, &w, sh)),
+                (None, sh, true) => ts::decal1160::prepare_decal_pixel_from_sources(&s, sh),
+                (Some(w), sh, false) => ts::load_manifest(&s, Path::new(w)).and_then(|w| if sh { ts::shadow895::prepare_shadow_pixel(&s, &w) } else { ts::prepare_pixel(&s, &w) }),
+                (None, sh, false) => if sh { ts::shadow895::prepare_shadow_pixel_from_sources(&s) } else { ts::prepare_pixel_from_sources(&s) },
             };
             match r {
                 Ok(p) => ok(value("pixel", &p)?),
@@ -405,8 +416,15 @@ fn cache_id() -> Result<String, String> {
     cache_id_of(&cache_inputs1177(version_tolerant1177()))
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RunOutcome {
+    Written,
+    /// Void `Ok(())` (`{"ok":null}`) — never stored in `bundle.bin` or `.res.json*`.
+    VoidOk,
+}
+
 /// One request file: checks its key and folder, runs it and writes the result.
-fn run(root: &Path, req_path: &Path, own: &str) -> Result<(), String> {
+fn run(root: &Path, req_path: &Path, own: &str) -> Result<RunOutcome, String> {
     let bytes = std::fs::read(req_path).map_err(|e| transport(format!("{}: {e}", req_path.display())))?;
     let envelope: Envelope = serde_json::from_slice(&bytes).map_err(|e| transport(format!("{}: {e}", req_path.display())))?;
     if envelope.schema != rpc::SCHEMA {
@@ -415,13 +433,71 @@ fn run(root: &Path, req_path: &Path, own: &str) -> Result<(), String> {
     let (canonical, key) = rpc::request_key(&envelope).map_err(transport)?;
     let dir = rpc::translator_dir(root, own);
     let (expected_req, res) = rpc::request_paths(&dir, &key);
-    if canonical != bytes || std::fs::canonicalize(&expected_req).ok() != std::fs::canonicalize(req_path).ok() {
+    let req_canon = std::fs::canonicalize(req_path).ok();
+    let matched_tmp_res = req_canon
+        .as_deref()
+        .and_then(|rc| rpc::tmp_result_path_for(&dir, &key, rc));
+    let matches_expected = req_canon.is_some()
+        && (std::fs::canonicalize(&expected_req).ok() == req_canon || matched_tmp_res.is_some());
+    if canonical != bytes || !matches_expected {
         return Err(transport(format!("{} is not the canonical request file of this translator build ({})", req_path.display(), expected_req.display())));
     }
     let ctx = Ctx { root: root.to_owned() };
     let response = dispatch(&ctx, &envelope.request)?;
+    if response.is_void_ok() {
+        if matched_tmp_res.is_none() {
+            let _ = std::fs::remove_file(req_path);
+        }
+        return Ok(RunOutcome::VoidOk);
+    }
     let out = serde_json::to_vec(&response).map_err(transport)?;
-    rpc::write_atomic(&res, &out).map_err(|e| transport(format!("{}: {e}", res.display())))
+    if c::bundle1204::on() {
+        if envelope.request.cacheable() {
+            c::bundle1204::put(&dir, &key, &out).map_err(|e| transport(format!("bundle1204 {}: {e}", dir.display())))?;
+        } else {
+            let tmp_res = matched_tmp_res.clone().unwrap_or_else(|| rpc::tmp_request_paths(&dir, &key).1);
+            rpc::write_atomic(&tmp_res, &out).map_err(|e| transport(format!("{}: {e}", tmp_res.display())))?;
+        }
+        if matched_tmp_res.is_none() {
+            let _ = std::fs::remove_file(req_path);
+        }
+        return Ok(RunOutcome::Written);
+    }
+    let written = rpc::write_result_bytes(&res, &out).map_err(|e| transport(format!("{}: {e}", res.display())))?;
+    if rpc::compress_on() && written != res {
+        // Redundant .req.json is removed once compressed .res.json.zst is committed on disk.
+        let _ = std::fs::remove_file(req_path);
+    }
+    Ok(RunOutcome::Written)
+}
+
+/// serve1204: one process for many requests. Reads one request file path per line from standard input, runs it as
+/// `run` does (same checks, same result file) and answers one line on standard output: the mark
+/// [`rpc::SERVE_ANSWER`] and `ok` / `ok_null`, or `err` when the run failed or panicked (the mark sets the answer apart from
+/// anything a translation prints). The viewer then runs that request again as a `run` process, which prints the error as before,
+/// and starts no further request on this process. Ends when standard input closes (the viewer ended or dropped the
+/// worker). Warnings of a request go to standard error as they come.
+fn serve(root: &Path, own: &str) -> Result<(), String> {
+    use std::io::{BufRead, Write};
+    let stdin = std::io::stdin();
+    let mut out = std::io::stdout().lock();
+    for line in stdin.lock().lines() {
+        let Ok(line) = line else { break };
+        let path = line.trim();
+        if path.is_empty() {
+            continue;
+        }
+        let ran = std::panic::catch_unwind(|| run(root, Path::new(path), own));
+        let answer = match ran {
+            Ok(Ok(RunOutcome::Written)) => "ok",
+            Ok(Ok(RunOutcome::VoidOk)) => rpc::SERVE_OK_NULL,
+            _ => "err",
+        };
+        if writeln!(out, "{} {answer}", rpc::SERVE_ANSWER).and_then(|()| out.flush()).is_err() || answer == "err" {
+            break;
+        }
+    }
+    Ok(())
 }
 
 /// Every logged request of this PC without a result for this translator build, on a few worker
@@ -441,14 +517,28 @@ fn stop_when_stdin_closes() {
     });
 }
 fn warm(root: &Path, own: &str) -> Result<(usize, usize), String> {
-    let log = std::fs::read_to_string(root.join("requests.log")).unwrap_or_default();
+    // clientload1300: a program's scoped list (`rpc::start_warm_program`) replaces the whole request log.
+    let list = std::env::var_os(rpc::WARM_LIST_ENV).filter(|v| !v.is_empty()).map(std::path::PathBuf::from).unwrap_or_else(|| root.join("requests.log"));
+    let log = std::fs::read_to_string(list).unwrap_or_default();
     let dir = rpc::translator_dir(root, own);
+    // loadperf1204: requests written with another request schema (an earlier or later program build beside this
+    // translator) cannot be run by this build; the schema is part of a request's key, so this build is never asked
+    // for them either. They were copied into this build's folder and refused at every start (3,264 error lines per
+    // run after the v2 schema). Their keys are kept in one list of this build, so a later warm-up skips them
+    // without opening their files.
+    let stale_list = dir.join("stale-schema1204.log");
+    let stale: std::collections::BTreeSet<String> = std::fs::read_to_string(&stale_list).map(|l| l.lines().map(str::to_owned).collect()).unwrap_or_default();
+    let new_stale = std::sync::Mutex::new(Vec::<String>::new());
+    let current = |bytes: &[u8]| serde_json::from_slice::<Value>(bytes).ok().is_some_and(|v| v.get("schema").and_then(Value::as_str) == Some(rpc::SCHEMA));
     let mut seen = std::collections::BTreeSet::new();
     let mut pending = Vec::new();
     for line in log.lines() {
         // `t-<build>/<kk>/<key>`: the key names the request content; this build has its own folder.
         let Some(key) = line.rsplit('/').next().filter(|k| k.len() == 64 && k.bytes().all(|b| b.is_ascii_hexdigit())) else { continue };
-        if seen.insert(key.to_owned()) && !rpc::request_paths(&dir, key).1.exists() {
+        if stale.contains(key) {
+            continue;
+        }
+        if seen.insert(key.to_owned()) && !rpc::cached_result_exists(&dir, key, &rpc::request_paths(&dir, key).1) {
             pending.push((key.to_owned(), root.join(line).with_extension("req.json")));
         }
     }
@@ -463,12 +553,21 @@ fn warm(root: &Path, own: &str) -> Result<(usize, usize), String> {
                     let Some(_lock) = rpc::Lock::try_take(&res) else { continue };
                     if !req.exists() {
                         match std::fs::read(old) {
+                            Ok(b) if !current(&b) => {
+                                new_stale.lock().unwrap_or_else(|p| p.into_inner()).push(key.clone());
+                                continue;
+                            }
                             Ok(b) if rpc::write_atomic(&req, &b).is_ok() => {}
                             _ => continue,
                         }
+                    } else if std::fs::read(&req).is_ok_and(|b| !current(&b)) {
+                        // Copied here by a warm-up before this check: not a request of this build.
+                        let _ = std::fs::remove_file(&req);
+                        new_stale.lock().unwrap_or_else(|p| p.into_inner()).push(key.clone());
+                        continue;
                     }
                     match run(root, &req, own) {
-                        Ok(()) => done_n.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+                        Ok(_) => done_n.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
                         Err(e) => {
                             eprintln!("{e}");
                             failed.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
@@ -478,28 +577,40 @@ fn warm(root: &Path, own: &str) -> Result<(usize, usize), String> {
             });
         }
     });
+    let new_stale = new_stale.into_inner().unwrap_or_else(|p| p.into_inner());
+    if !new_stale.is_empty() {
+        use std::io::Write;
+        let text: String = new_stale.iter().map(|k| format!("{k}
+")).collect();
+        let kept = std::fs::OpenOptions::new().create(true).append(true).open(&stale_list).and_then(|mut f| f.write_all(text.as_bytes())).is_ok();
+        eprintln!("PRETRANS1177 warm: {} logged requests have another request schema than this translator ({}) and were skipped{}",
+            new_stale.len(), rpc::SCHEMA, if kept { format!("; listed in {}", stale_list.display()) } else { String::new() });
+    }
     Ok((done_n.into_inner(), failed.into_inner()))
 }
 
 /// Every cached result of this translator build is translated again in this process and
-/// compared byte for byte with the stored result (`<key>.res.json`). Returns (equal, differ).
+/// compared byte for byte with the stored result (`<key>.res.json.zst` or `<key>.res.json`). Returns (equal, differ).
 fn verify(root: &Path, own: &str) -> Result<(usize, usize), String> {
     let dir = rpc::translator_dir(root, own);
-    let mut results = Vec::new();
+    let mut results = std::collections::BTreeSet::new();
     for kk in std::fs::read_dir(&dir).map_err(|e| transport(format!("{}: {e}", dir.display())))?.flatten() {
         for f in std::fs::read_dir(kk.path()).into_iter().flatten().flatten() {
             let name = f.file_name().to_string_lossy().into_owned();
-            if let Some(key) = name.strip_suffix(".res.json") {
-                results.push(key.to_owned());
+            if let Some(key) = name.strip_suffix(".res.json.zst").or_else(|| name.strip_suffix(".res.json")) {
+                results.insert(key.to_owned());
             }
         }
     }
-    results.sort();
     let ctx = Ctx { root: root.to_owned() };
-    let (mut equal, mut differ) = (0, 0);
+    let (mut equal, mut differ, mut skipped) = (0, 0, 0);
     for key in &results {
         let (req, res) = rpc::request_paths(&dir, key);
-        let stored = std::fs::read(&res).map_err(|e| transport(format!("{}: {e}", res.display())))?;
+        if !req.is_file() {
+            skipped += 1;
+            continue;
+        }
+        let stored = rpc::read_result_bytes(&res).map_err(|e| transport(format!("{}: {e}", res.display())))?;
         let bytes = std::fs::read(&req).map_err(|e| transport(format!("{}: {e}", req.display())))?;
         let envelope: Envelope = serde_json::from_slice(&bytes).map_err(|e| transport(format!("{}: {e}", req.display())))?;
         let again = serde_json::to_vec(&dispatch(&ctx, &envelope.request)?).map_err(transport)?;
@@ -510,13 +621,21 @@ fn verify(root: &Path, own: &str) -> Result<(usize, usize), String> {
             eprintln!("PRETRANS1177 VERIFY DIFFER {} {key} ({} vs {} bytes) {}", envelope.request.name(), stored.len(), again.len(), String::from_utf8_lossy(&again[..again.len().min(300)]));
         }
     }
+    if skipped > 0 {
+        eprintln!("PRETRANS1177 verify: {skipped} compressed entries had no retained .req.json and were skipped");
+    }
     Ok((equal, differ))
 }
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let code = match args.get(1).map(String::as_str) {
-        Some("run") if args.len() == 4 => cache_id().and_then(|own| run(Path::new(&args[2]), Path::new(&args[3]), &own)).map(|()| 0),
+        Some("run") if args.len() == 4 => cache_id().and_then(|own| run(Path::new(&args[2]), Path::new(&args[3]), &own)).map(|outcome| {
+            if outcome == RunOutcome::VoidOk {
+                println!("{}", rpc::VOID_OK_SENTINEL);
+            }
+            0
+        }),
         // The viewer reads its cache folder from this line (`rpc::CacheIdLine`).
         Some("cache-id") if args.len() == 2 => cache_id().map(|id| {
             println!("{}", serde_json::json!({"cache_id": id, "folder": format!("t-{}", &id[..16])}));
@@ -541,11 +660,12 @@ fn main() {
             eprintln!("PRETRANS1177 warm: {n} translated, {f} failed");
             i32::from(f > 0)
         }),
+        Some(rpc::SERVE_ARG) if args.len() == 3 => cache_id().and_then(|own| serve(Path::new(&args[2]), &own)).map(|()| 0),
         Some("verify") if args.len() == 3 => cache_id().and_then(|own| verify(Path::new(&args[2]), &own)).map(|(e, d)| {
             println!("PRETRANS1177 verify: {e} equal, {d} differ");
             i32::from(d > 0)
         }),
-        _ => Err("usage: d2r-shader-translator run <cache root> <request.req.json> | cache-id | identity | warm <cache root> [--until-stdin-closes] | verify <cache root>".into()),
+        _ => Err("usage: d2r-shader-translator run <cache root> <request.req.json> | serve <cache root> | cache-id | identity | warm <cache root> [--until-stdin-closes] | verify <cache root>".into()),
     };
     match code {
         Ok(c) => std::process::exit(c),
@@ -556,3 +676,85 @@ fn main() {
     }
 }
 
+/// Proof 1 (CPU, no game files): the client's mirrored definitions and the GPL definitions have one
+/// serde form. Every argument and result also passes `conv` (strict) at run time, and the client
+/// re-serializes every decoded result (see `rpc::decode`).
+#[cfg(test)]
+mod proof1 {
+    use super::*;
+
+    fn both_ways<C: Serialize + DeserializeOwned, G: Serialize + DeserializeOwned>(what: &str, client: &C) {
+        let gpl: G = conv(what, client).unwrap();
+        let back: C = conv(what, &gpl).unwrap();
+        assert_eq!(serde_json::to_vec(&back).unwrap(), serde_json::to_vec(client).unwrap(), "{what}");
+        assert_eq!(serde_json::to_vec(&gpl).unwrap(), serde_json::to_vec(client).unwrap(), "{what}");
+    }
+
+    fn target(compute: bool) -> c::TargetContract {
+        c::TargetContract {
+            revision: c::COMPUTE_REVISION.into(),
+            backend: "vulkan".into(),
+            max_bind_groups: 4,
+            max_bindings_per_bind_group: 1000,
+            max_uniform_buffer_binding_size: 65536,
+            max_storage_buffer_binding_size: 1 << 27,
+            compute: compute.then_some(c::ComputeLimits { max_invocations_per_workgroup: 256, max_workgroup_size: [256, 256, 64], max_workgroup_storage_size: 16384 }),
+        }
+    }
+
+    #[test]
+    fn target_contract() {
+        both_ways::<_, g::TargetContract>("target", &target(false));
+        both_ways::<_, g::TargetContract>("target compute", &target(true));
+    }
+
+    #[test]
+    fn source_identity() {
+        for stage in [c::Stage::Vertex, c::Stage::Fragment, c::Stage::Compute] {
+            let id = c::SourceIdentity {
+                path: "data/hd/shaders/x.fxc".into(),
+                resource_sha256: "a".repeat(64),
+                resource_bytes: 4096,
+                offset: 16,
+                byte_count: 1024,
+                dxbc_sha256: "b".repeat(64),
+                stage,
+            };
+            both_ways::<_, g::SourceIdentity>("source identity", &id);
+        }
+    }
+
+    #[test]
+    fn errors() {
+        let all = [g::Error::Invalid("i".into()), g::Error::Identity("d".into()), g::Error::Unsupported("u".into()), g::Error::Validation("v".into()), g::Error::Io("o".into())];
+        for e in all {
+            let text = format!("{e:?}");
+            let client = gerr(e).into_error();
+            assert_eq!(format!("{client:?}"), text);
+            let wire = serde_json::to_vec(&client).unwrap();
+            let again: c::Error = serde_json::from_slice(&wire).unwrap();
+            assert_eq!(again, client);
+        }
+    }
+
+    #[test]
+    fn identity_revisions() {
+        assert_eq!(c::ADAPTER_REVISION, g::ADAPTER_REVISION);
+        assert_eq!(c::COMPUTE_REVISION, g::COMPUTE_REVISION);
+        assert_eq!(c::PAIR_SCHEMA, g::PAIR_SCHEMA);
+        assert_eq!(c::GRAPHICS_SCHEMA, g::GRAPHICS_SCHEMA);
+        assert_eq!(c::ICE_PROFILE, g::ICE_PROFILE);
+        assert_eq!(c::caller_projection::CALLER_REVISION, g::caller_projection::CALLER_REVISION);
+        assert_eq!(c::terrain_iridia::REVISION, t53::REVISION);
+    }
+
+    /// Request envelopes are canonical: the key file holds exactly the canonical bytes.
+    #[test]
+    fn request_canonical() {
+        let req = Request::Identity;
+        let env = Envelope { schema: rpc::SCHEMA.into(), request: req };
+        let (bytes, key) = rpc::request_key(&env).unwrap();
+        let back: Envelope = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(rpc::request_key(&back).unwrap(), (bytes, key));
+    }
+}

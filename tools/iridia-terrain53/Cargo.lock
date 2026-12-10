@@ -127,9 +127,11 @@ dependencies = [
  "iridia-dxbc",
  "naga",
  "primase-naga",
+ "proc-macro2",
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -280,9 +282,9 @@ dependencies = [
 [[package]]
 name = "iridia"
 version = "0.5.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "57705f4c0ace24dd5236014c8506f368e9784275cad83596368a40138bed28f8"
+source = "git+https://github.com/5andr0/iridia?rev=703d49f9da1f276868b06e67c7e7ffc4c1ecaabd#703d49f9da1f276868b06e67c7e7ffc4c1ecaabd"
 dependencies = [
+ "dxbc-reader",
  "iridia-interface",
  "iridia-ir",
  "iridia-passes",
@@ -294,8 +296,7 @@ dependencies = [
 [[package]]
 name = "iridia-dxbc"
 version = "0.5.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "43f5fdb162bf0867c740575ba085deed773bb54f2484fabeac64d97e971235b2"
+source = "git+https://github.com/5andr0/iridia?rev=703d49f9da1f276868b06e67c7e7ffc4c1ecaabd#703d49f9da1f276868b06e67c7e7ffc4c1ecaabd"
 dependencies = [
  "dxbc-reader",
  "dxcontainer",
@@ -306,8 +307,7 @@ dependencies = [
 [[package]]
 name = "iridia-interface"
 version = "0.5.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "891da8ab0869ffaabbac7985bc90098170f533cee2a8593a300de197af13cb1d"
+source = "git+https://github.com/5andr0/iridia?rev=703d49f9da1f276868b06e67c7e7ffc4c1ecaabd#703d49f9da1f276868b06e67c7e7ffc4c1ecaabd"
 dependencies = [
  "iridia-ir",
  "serde",
@@ -316,8 +316,7 @@ dependencies = [
 [[package]]
 name = "iridia-ir"
 version = "0.5.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "637a77a4aa95fd797f6e80ca015e973feec7a7f0d2d6a97d0e10117f170dab14"
+source = "git+https://github.com/5andr0/iridia?rev=703d49f9da1f276868b06e67c7e7ffc4c1ecaabd#703d49f9da1f276868b06e67c7e7ffc4c1ecaabd"
 dependencies = [
  "serde",
  "serde_json",
@@ -327,8 +326,7 @@ dependencies = [
 [[package]]
 name = "iridia-passes"
 version = "0.5.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b40406ab40a267c0034a9f7da795df1dff8627fcc45aa8ed6cace4bfb6965765"
+source = "git+https://github.com/5andr0/iridia?rev=703d49f9da1f276868b06e67c7e7ffc4c1ecaabd#703d49f9da1f276868b06e67c7e7ffc4c1ecaabd"
 dependencies = [
  "iridia-ir",
 ]
@@ -376,8 +374,7 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 [[package]]
 name = "naga"
 version = "30.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a616d2fb8c89516ac2723a581f69d6c18576046bed761bd6b305e5618e6ae130"
+source = "git+https://github.com/5andr0/wgpu?rev=bb54fda505441740030b93bd6807cfebb1438bcd#bb54fda505441740030b93bd6807cfebb1438bcd"
 dependencies = [
  "arrayvec",
  "bit-set",
@@ -403,8 +400,7 @@ dependencies = [
 [[package]]
 name = "naga-types"
 version = "30.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "590afbf58a6f4f62873cd5cff4468061844bafa1cdf399cc954537c22d768d49"
+source = "git+https://github.com/5andr0/wgpu?rev=bb54fda505441740030b93bd6807cfebb1438bcd#bb54fda505441740030b93bd6807cfebb1438bcd"
 dependencies = [
  "hashbrown 0.17.1",
  "indexmap",
@@ -452,8 +448,7 @@ dependencies = [
 [[package]]
 name = "primase-naga"
 version = "30.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "64db6f77483f8d3fb74c4a7b8925b87e05b8a0a603ff4439500ec6393083d8bd"
+source = "git+https://github.com/5andr0/primase-naga?rev=daf648d48c185bffee2b619637166009022630a2#daf648d48c185bffee2b619637166009022630a2"
 dependencies = [
  "arrayvec",
  "bit-set",

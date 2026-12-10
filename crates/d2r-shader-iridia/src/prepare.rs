@@ -161,3 +161,14 @@ pub fn prepare_ice_pair(vs:&SourceShader,ps:&SourceShader,vertex:&CallerContract
     out.validate_artifact()?;Ok(out)
 }
 
+#[cfg(test)]mod compute_target_tests {
+    use super::*;
+    #[test]fn statically_used_workgroup_variables_count_in_sixteen_byte_units(){
+        let m=iridia_naga::front::wgsl::parse_str("var<workgroup> used:array<atomic<u32>,1>;var<workgroup> unused:array<u32,100>;@compute @workgroup_size(1) fn main(){atomicStore(&used[0],1u);}").unwrap();
+        let mut target=TargetContract{revision:"d2r-iridia50-target-v1".into(),backend:"dx12".into(),max_bind_groups:4,max_bindings_per_bind_group:1000,max_uniform_buffer_binding_size:65536,max_storage_buffer_binding_size:134217728,compute:Some(ComputeLimits{max_invocations_per_workgroup:256,max_workgroup_size:[256,256,64],max_workgroup_storage_size:16})};
+        assert_eq!(target.compute_module(&m).unwrap()["workgroup_memory_bytes"],16);
+        target.compute.as_mut().unwrap().max_workgroup_storage_size=4;
+        assert!(target.compute_module(&m).is_err());
+        target.compute=None;assert!(target.compute_module(&m).is_err());
+    }
+}

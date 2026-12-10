@@ -1,6 +1,8 @@
 //! Exact-bit proof at the same actual arithmetic operand, not a store/load ID guess.
 use iridia_naga as ir;
-#[path = "../../../.patched/iridia-0.5.0-3cbe8f570937/src/precision/exact_eval.rs"]
+// iridia_exact_eval.rs: the iridia fork's iridia/src/precision/exact_eval.rs, compiled here against
+// naga (d2r-shader-translator tests/iridia_exact_eval_copy.rs keeps the copy equal).
+#[path = "iridia_exact_eval.rs"]
 mod imported_eval;
 #[derive(Clone, Debug)]
 pub struct JoinedExactUse {

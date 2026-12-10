@@ -60,7 +60,46 @@ impl CacheIdentity {
         Ok(sha256(&canonical_bytes(self)?))
     }
 }
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+/// deps-opus 1209 (user rule: no hashing of data at load time or at runtime): the process-local mark
+/// that this exact value passed `validate_artifact` or came validated from a translator preparation.
+/// It replaces the former validated set keyed by the SHA-256 of the artifact JSON. It is not
+/// serialized, compared or printed; a clone keeps it (the content of a `PreparedShader` cannot change:
+/// its fields are private and it has no `&mut self` method); a deserialized value starts unmarked.
+/// 0 = unmarked, else a process-unique id (a [`PreparedGraphics`] seal names its shaders by it).
+#[derive(Default)]
+pub(crate) struct ShaderMark1209(std::sync::atomic::AtomicU64);
+impl Clone for ShaderMark1209 {
+    fn clone(&self) -> Self {
+        Self(std::sync::atomic::AtomicU64::new(self.id()))
+    }
+}
+impl PartialEq for ShaderMark1209 {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+impl Eq for ShaderMark1209 {}
+impl ShaderMark1209 {
+    fn id(&self) -> u64 {
+        self.0.load(std::sync::atomic::Ordering::Acquire)
+    }
+    /// Marks the value (idempotent) and returns its id.
+    fn set(&self) -> u64 {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        let cur = self.id();
+        if cur != 0 {
+            return cur;
+        }
+        let id = NEXT.fetch_add(1, Ordering::Relaxed);
+        match self.0.compare_exchange(0, id, Ordering::AcqRel, Ordering::Acquire) {
+            Ok(_) => id,
+            Err(existing) => existing,
+        }
+    }
+}
+
+#[derive(Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct PreparedShader {
     identity: CacheIdentity,
@@ -69,8 +108,32 @@ pub struct PreparedShader {
     target_capabilities: Value,
     manifest: Value,
     payload: crate::payload104::ShaderPayload104,
+    /// deps-opus 1209: see [`ShaderMark1209`].
+    #[serde(skip)]
+    mark1209: ShaderMark1209,
+}
+/// Same output as the derived form before deps-opus 1209 (the mark is not printed).
+impl std::fmt::Debug for PreparedShader {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PreparedShader")
+            .field("identity", &self.identity)
+            .field("caller_contract", &self.caller_contract)
+            .field("linked_interface", &self.linked_interface)
+            .field("target_capabilities", &self.target_capabilities)
+            .field("manifest", &self.manifest)
+            .field("payload", &self.payload)
+            .finish()
+    }
 }
 impl PreparedShader {
+    /// deps-opus 1209: this value passed validation in this process (no hash).
+    pub(crate) fn validated1209(&self) -> bool {
+        self.mark1209.id() != 0
+    }
+    /// deps-opus 1209: record that this value passed validation; returns its mark id.
+    pub(crate) fn mark_validated1209(&self) -> u64 {
+        self.mark1209.set()
+    }
     pub fn identity(&self) -> &CacheIdentity {
         &self.identity
     }
@@ -118,7 +181,40 @@ impl PreparedShader {
     }
 }
 pub const GRAPHICS_SCHEMA: &str = "d2r-iridia50-graphics-v1";
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+
+/// deps-opus 1209: what a validated [`PreparedGraphics`] was: its own fields and the mark ids of its
+/// two shaders. The fields of `PreparedGraphics` are public, so a clone can be changed (another
+/// profile, linkage or shader); such a value no longer matches its seal and is validated again.
+struct GraphicsSeal1209 {
+    schema: String,
+    profile: String,
+    requires_host_profile_admission: bool,
+    linkage: LinkManifest,
+    vertex: u64,
+    fragment: u64,
+}
+/// deps-opus 1209: the process-local validation seal of a [`PreparedGraphics`] (not serialized,
+/// compared or printed; a clone keeps it; a deserialized value starts unsealed).
+#[derive(Default)]
+pub(crate) struct GraphicsMark1209(std::sync::Mutex<Option<std::sync::Arc<GraphicsSeal1209>>>);
+impl GraphicsMark1209 {
+    fn get(&self) -> Option<std::sync::Arc<GraphicsSeal1209>> {
+        self.0.lock().unwrap_or_else(|p| p.into_inner()).clone()
+    }
+}
+impl Clone for GraphicsMark1209 {
+    fn clone(&self) -> Self {
+        Self(std::sync::Mutex::new(self.get()))
+    }
+}
+impl PartialEq for GraphicsMark1209 {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+impl Eq for GraphicsMark1209 {}
+
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PreparedGraphics {
     pub schema: String,
@@ -127,8 +223,51 @@ pub struct PreparedGraphics {
     pub vertex: PreparedShader,
     pub fragment: PreparedShader,
     pub linkage: LinkManifest,
+    /// deps-opus 1209: see [`GraphicsMark1209`].
+    #[serde(skip)]
+    mark1209: GraphicsMark1209,
+}
+/// Same output as the derived form before deps-opus 1209 (the seal is not printed).
+impl std::fmt::Debug for PreparedGraphics {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PreparedGraphics")
+            .field("schema", &self.schema)
+            .field("profile", &self.profile)
+            .field("requires_host_profile_admission", &self.requires_host_profile_admission)
+            .field("vertex", &self.vertex)
+            .field("fragment", &self.fragment)
+            .field("linkage", &self.linkage)
+            .finish()
+    }
 }
 impl PreparedGraphics {
+    /// deps-opus 1209: this value, as it is now, passed validation in this process: its seal names
+    /// its current shaders and its other fields compare equal (structure only, no hash).
+    pub(crate) fn validated1209(&self) -> bool {
+        self.mark1209.get().is_some_and(|s| {
+            s.vertex != 0
+                && s.fragment != 0
+                && s.vertex == self.vertex.mark1209.id()
+                && s.fragment == self.fragment.mark1209.id()
+                && s.schema == self.schema
+                && s.profile == self.profile
+                && s.requires_host_profile_admission == self.requires_host_profile_admission
+                && s.linkage == self.linkage
+        })
+    }
+    /// deps-opus 1209: record that this value passed validation (validating a graphics artifact
+    /// validates both of its shaders, so they are marked too).
+    pub(crate) fn mark_validated1209(&self) {
+        let seal = GraphicsSeal1209 {
+            schema: self.schema.clone(),
+            profile: self.profile.clone(),
+            requires_host_profile_admission: self.requires_host_profile_admission,
+            linkage: self.linkage.clone(),
+            vertex: self.vertex.mark_validated1209(),
+            fragment: self.fragment.mark_validated1209(),
+        };
+        *self.mark1209.0.lock().unwrap_or_else(|p| p.into_inner()) = Some(std::sync::Arc::new(seal));
+    }
     /// Internal source/caller/WGSL consistency, not catalogue or GPU authority (runs in the translator).
     pub fn validate_artifact(&self) -> Result<()> {
         crate::rpc::validate_graphics(self)

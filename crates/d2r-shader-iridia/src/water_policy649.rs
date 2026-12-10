@@ -154,3 +154,114 @@ pub(crate) fn check_cached_stage(p: &PreparedShader) -> Result<()> {
     Ok(())
 }
 
+#[cfg(test)]mod tests {
+    use super::*;
+    #[test]
+    #[ignore="requires immutable shared630-v4 exports and source45 header; CPU only"]
+    fn actual_source_factory_refuses_payload_and_provenance_mutations(){
+        let root=std::path::PathBuf::from(std::env::var("WATER649_REPO").unwrap());
+        let contract=std::fs::read(std::env::var("WATER649_CONTRACT").unwrap()).unwrap();
+        let v:Value=serde_json::from_slice(&contract).unwrap();
+        let read=|pin:&Value|std::fs::read(pin["path"].as_str().unwrap()).unwrap();
+        let header=std::fs::read(root.join("artifacts/developer-update43/bank45/native/src/source_water45.h")).unwrap();
+        let bank=read(&v["environment"]["water"]["bank"]);
+        let counts=read(&v["lights"]["counts"]);let indices=read(&v["lights"]["indices"]);
+        let records=read(&v["lights"]["records"]);let unit=read(&v["lights"]["unit_view"]);
+        let seal=|c:&[u8],h:&[u8],b:&[u8],t4:&[u8],t5:&[u8],t8:&[u8]|WaterSource649::seal(c,h,b,t4,t5,t8,&unit);
+        let source=seal(&contract,&header,&bank,&counts,&indices,&records).unwrap();
+        check_cap(&CallerCapability::seal_water649(&source).unwrap()).unwrap();
+        let mut wrong=records.clone();wrong[16]^=1;
+        assert!(seal(&contract,&header,&bank,&counts,&indices,&wrong).is_err());
+        assert!(seal(&contract,&header,&bank,&counts,&indices,&[0;352]).is_err());
+        let mut wrong=bank.clone();wrong[14*1536+4*1536+4]^=1;
+        assert!(seal(&contract,&header,&wrong,&counts,&indices,&records).is_err());
+        assert!(seal(CONTRACT.as_bytes(),&header,&bank,&counts,&indices,&records).is_err());
+        assert!(seal(&contract,b"source45-label",&bank,&counts,&indices,&records).is_err());
+    }
+    #[test]fn generic_seal_cannot_mint_new_profile_or_relabel_old_cap(){
+        assert!(CallerCapability::seal(PROFILE,fixtures(),None).is_err());
+        let cap=CallerCapability::seal_water649(&WaterSource649{evidence:receipt()}).unwrap();
+        check_cap(&cap).unwrap();
+        let mut wrong=cap;wrong.water649=None;assert!(check_cap(&wrong).is_err());
+    }
+    #[test]fn exact_fixtures_and_wrong_slot_stage_source_provenance_refuse(){
+        let cap=CallerCapability::seal_water649(&WaterSource649{evidence:receipt()}).unwrap();
+        for (key,value) in [("binding",json!(75)),("group",json!(0)),("original_dxbc_sha256",json!(cpu::VS)),
+            ("accepted_host_provenance_sha256",json!("ee52435be416bc59f13402d3f2da3d203f84756eb36a5330e3240c8e645c4795")),
+            ("dimension",json!("Texture2D")),("resource_is_null",json!(false))] {
+            let mut e=cap.evidence.clone();let mut v=serde_json::to_value(&e.fixtures[0]).unwrap();v[key]=value;
+            e.fixtures[0]=serde_json::from_value(v).unwrap();assert!(check_evidence(&e).is_err(),"{key}");
+        }
+    }
+    #[test]fn old_original_and_mixed160_null_policies_keep_separate_provenance(){
+        for (p,hash,rule) in [
+            ("original-water0-v1","b3838a1c7e6e2e87af56c7b0fc27feba7c058df29b2961903e29afdeed7d6f55","source-water45-explicit-null-lightviews-v1"),
+            ("original-water0-source45-grid26-mixed160-v1","ee52435be416bc59f13402d3f2da3d203f84756eb36a5330e3240c8e645c4795","source-water45-controlled-waypoint-unit-mixed160-null-view-v1")
+        ] {
+            let mut f=fixtures();for f in &mut f{f.profile=p.into();f.accepted_host_provenance_sha256=hash.into();f.rule_revision=rule.into();}
+            let cap=CallerCapability::seal(p,f,None).unwrap();assert!(cap.water649.is_none());assert!(check_cap(&cap).is_err());
+        }
+    }
+    #[test]fn physical_t8_refuses_old_record_counts_and_wrong_binding(){
+        use crate::resource_contract::{ResourceContract as R,BufferView};
+        // Derive a complete physical caller from the same immutable645 contract.
+        let c=physical_test_caller();check_contract(Stage::Fragment,&c,false).unwrap();
+        for n in [10,22] {let mut bad=c.clone();let r=bad.resources.iter_mut().find(|r|r.class==C::ShaderResource&&r.register==8).unwrap();
+            r.resource=K::TypedBuffer{format:"R32G32B32A32_FLOAT".into(),view:BufferView{source_first_element:0,source_num_elements:n,source_stride_bytes:16,source_resource_bytes:n*16}};
+            assert!(check_contract(Stage::Fragment,&bad,false).is_err());}
+        let mut bad=c.clone();bad.resources.iter_mut().find(|r|r.class==C::ShaderResource&&r.register==8).unwrap().binding=41;
+        assert!(check_contract(Stage::Fragment,&bad,false).is_err());
+        let mut bad=c;bad.resources.push(R{class:C::ShaderResource,register:35,space:0,count:1,group:1,binding:67,resource:K::Texture{dimension:"d2".into(),arrayed:false,multisampled:false,sample:"float".into()}});
+        assert!(check_contract(Stage::Fragment,&bad,false).is_err());
+    }
+    #[test]
+    #[ignore="root647 consumed-target original Water CPU preparation; not executed649"]
+    fn actual_pair_projection_and_cache_provenance_refusals(){
+        use crate::resource_contract::ResourceContract as R;
+        let repo=std::path::PathBuf::from(std::env::var("WATER649_REPO").unwrap());
+        let contract=std::fs::read(std::env::var("WATER649_CONTRACT").unwrap()).unwrap();
+        let v:Value=serde_json::from_slice(&contract).unwrap();
+        let read=|pin:&Value|std::fs::read(pin["path"].as_str().unwrap()).unwrap();
+        let source=WaterSource649::seal(&contract,
+            &std::fs::read(repo.join("artifacts/developer-update43/bank45/native/src/source_water45.h")).unwrap(),
+            &read(&v["environment"]["water"]["bank"]),&read(&v["lights"]["counts"]),
+            &read(&v["lights"]["indices"]),&read(&v["lights"]["records"]),&read(&v["lights"]["unit_view"])).unwrap();
+        let cap=CallerCapability::seal_water649(&source).unwrap();
+        let extract=|stage:Stage,path:&str,n,sha:&str|crate::extract_original(&SourceIdentity{
+            path:path.into(),resource_sha256:sha.into(),resource_bytes:n,offset:0,byte_count:n,dxbc_sha256:sha.into(),stage,
+        },|p|Ok(std::fs::read(repo.join(p))?)).unwrap();
+        let vs=extract(Stage::Vertex,"artifacts/synchronous-water/native05/vs_water_v.dxbc",15240,cpu::VS);
+        let ps=extract(Stage::Fragment,"artifacts/synchronous-water/native05/ps_water_p.dxbc",52204,cpu::PS);
+        let mut resources=vec![];let mut add=|class,s,resource|resources.push(R{class,register:s,space:0,count:1,group:0,binding:match class{C::ConstantBuffer=>s,C::ShaderResource=>32+s,_=>128+s},resource});
+        for s in [0,3,4,10]{add(C::ConstantBuffer,s,K::ConstantBuffer{bound_bytes:1536});}
+        for s in [10,11]{add(C::ShaderResource,s,K::Texture{dimension:"d2".into(),arrayed:false,multisampled:false,sample:"float".into()});}
+        for s in [0,3]{add(C::Sampler,s,K::Sampler{comparison:false});}
+        let vertex=CallerContract{revision:RESOURCE_REVISION.into(),resources};
+        let physical=physical_test_caller();
+        let fragment=crate::projected_caller_contract(&ps,&physical,&cap).unwrap();
+        check_contract(Stage::Fragment,&fragment,true).unwrap();
+        assert!(crate::projected_caller_contract(&vs,&vertex,&cap).is_err());
+        let draw=crate::stage_link::DrawContract{revision:crate::stage_link::DRAW_REVISION.into(),topology:"triangle-list".into(),base_group:0,base_binding:127};
+        let target=crate::TargetContract{revision:"d2r-iridia50-target-v1".into(),backend:"dx12".into(),max_bind_groups:2,
+            max_bindings_per_bind_group:136,max_uniform_buffer_binding_size:1536,max_storage_buffer_binding_size:1024,compute:None};
+        assert!(crate::prepare_graphics_pair(PROFILE,&vs,&ps,&vertex,&fragment,&draw,&target,Some(&cap)).is_err());
+        assert!(crate::prepare_controlled_graphics104(PROFILE,&vs,&ps,&vertex,&fragment,&draw,&target,None).is_err());
+        let pair=crate::prepare_controlled_graphics104(PROFILE,&vs,&ps,&vertex,&fragment,&draw,&target,Some(&cap)).unwrap();
+        pair.validate_for_profile(PROFILE,vs.identity(),ps.identity()).unwrap();
+        for s in [&pair.vertex,&pair.fragment]{check_cached_stage(s).unwrap();}
+        let mut bad=serde_json::to_value(&pair.fragment).unwrap();
+        bad["caller_contract"]["water649"]["shared630_contract_sha256"]=json!("foreign");
+        let bad:PreparedShader=serde_json::from_value(bad).unwrap();
+        assert!(check_cached_stage(&bad).is_err()); // independent of checksum refusal
+    }
+    fn physical_test_caller()->CallerContract {
+        use crate::resource_contract::{ResourceContract as R,BufferView};
+        let mut resources=vec![];let mut add=|class,s,resource|resources.push(R{class,register:s,space:0,count:1,group:1,binding:match class{C::ConstantBuffer=>s,C::ShaderResource=>32+s,_=>128+s},resource});
+        for s in [0,1,2,3,4,6,10]{add(C::ConstantBuffer,s,K::ConstantBuffer{bound_bytes:1536});}
+        for s in [10,11,12,13,33,34,37,38,39,40,43,44,45,46,47,48]{add(C::ShaderResource,s,K::Texture{dimension:match s{33|34=>"cube",45..=48=>"d3",_=>"d2"}.into(),arrayed:matches!(s,39|40),multisampled:false,sample:"float".into()});}
+        for s in [0,1,3,4,6,7]{add(C::Sampler,s,K::Sampler{comparison:s>=6});}
+        for (s,n) in [(4,4),(5,1024)]{add(C::ShaderResource,s,K::StructuredBuffer{stride_bytes:n,view:BufferView{source_first_element:0,source_num_elements:1,source_stride_bytes:n as u64,source_resource_bytes:n as u64}});}
+        add(C::ShaderResource,8,K::TypedBuffer{format:"R32G32B32A32_FLOAT".into(),view:BufferView{source_first_element:0,source_num_elements:19,source_stride_bytes:16,source_resource_bytes:304}});
+        CallerContract{revision:RESOURCE_REVISION.into(),resources}
+    }
+}

@@ -53,3 +53,44 @@ pub fn stage_source(stage: u8, path: &str, resource_sha: &str, resource_bytes: u
     Ok(())
 }
 
+#[cfg(test)]mod tests {
+    use super::*;
+    #[test]fn exact_pins_and_wrong_provenance_payload_lengths_refuse(){
+        let pins=INPUTS.map(|(bytes,sha)|Pin{bytes,sha});inputs(&pins).unwrap();
+        // Contract and original source-header labels cannot substitute for bytes.
+        for i in [0,1,2,5] {let mut p=pins;p[i].sha="foreign";assert!(inputs(&p).is_err());}
+        for (i,n) in [(3,8),(4,1020),(5,160),(5,352),(6,80)] {
+            let mut p=pins;p[i].bytes=n;assert!(inputs(&p).is_err());
+        }
+    }
+    #[test]
+    #[ignore="requires immutable shared630-v4/lights through WATER649_LIGHT_DIR; CPU only"]
+    fn actual_grid_and_tail_refuse_count_index_and_padding_changes(){
+        let dir=std::path::PathBuf::from(std::env::var("WATER649_LIGHT_DIR").expect("point at frozen shared630-v4/lights"));
+        let counts=std::fs::read(dir.join("counts.bin")).unwrap();
+        let indices=std::fs::read(dir.join("indices.bin")).unwrap();
+        let records=std::fs::read(dir.join("records.bin")).unwrap();
+        let unit=std::fs::read(dir.join("unit-view64.bin")).unwrap();
+        grid(&counts,&indices,&records,&unit).unwrap();
+        assert!(grid(&[0,0,0,1],&indices,&records,&unit).is_err()); // old UNIT permit
+        let mut bad=indices.clone();bad[24]=3;assert!(grid(&counts,&bad,&records,&unit).is_err());
+        let mut bad=indices.clone();bad[20]=16;assert!(grid(&counts,&bad,&records,&unit).is_err());
+        let mut bad=records.clone();bad[240]^=1;assert!(grid(&counts,&indices,&bad,&unit).is_err());
+        assert!(grid(&counts,&indices,&[0;352],&unit).is_err());
+    }
+    #[test]fn exact_source_null_set_and_wrong_slot_duplicate_or_t43_refuse(){
+        null_slots(&NULLS).unwrap();
+        let mut wrong=NULLS;wrong[3]=43;assert!(null_slots(&wrong).is_err());
+        let mut wrong=NULLS;wrong[7]=47;assert!(null_slots(&wrong).is_err());
+        assert!(null_slots(&NULLS[..7]).is_err());
+        let mut wrong=NULLS;wrong[0]=8;assert!(null_slots(&wrong).is_err());
+    }
+    #[test]fn complete_original_pair_and_wrong_source_stage_refuse(){
+        stage_source(0,"artifacts/synchronous-water/native05/vs_water_v.dxbc",VS,15240,0,15240,VS).unwrap();
+        stage_source(1,"artifacts/synchronous-water/native05/ps_water_p.dxbc",PS,52204,0,52204,PS).unwrap();
+        assert!(stage_source(0,"artifacts/synchronous-water/native05/ps_water_p.dxbc",PS,52204,0,52204,PS).is_err());
+        assert!(stage_source(2,"artifacts/synchronous-water/native05/ps_water_p.dxbc",PS,52204,0,52204,PS).is_err());
+        assert!(stage_source(1,"other",PS,52204,0,52204,PS).is_err());
+        assert!(stage_source(1,"artifacts/synchronous-water/native05/ps_water_p.dxbc",PS,52204,4,52200,PS).is_err());
+    }
+}

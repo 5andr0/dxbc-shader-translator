@@ -7,9 +7,10 @@
 //! the `--remap-path-prefix` flags, codegen units. Every build in another folder then started
 //! with an empty cache. This module hashes, path-independently:
 //! - every file of every path package in the translator's `Cargo.lock` closure (the workspace
-//!   crates and the `.patched` crates), except `target/`, `tests/`, `benches/`, `examples/` and
-//!   dot entries;
-//! - name, version, source and checksum of every registry or git package of that closure;
+//!   crates, and the patched crates when a local Cargo config points them at a fork checkout),
+//!   except `target/`, `tests/`, `benches/`, `examples/` and dot entries;
+//! - name, version, source and checksum of every registry or git package of that closure (the
+//!   patched crates are git packages: the source names the fork commit);
 //! - `[workspace.package]` and the `[workspace.dependencies]` lines of the closure's packages
 //!   (edition and features);
 //! - `rustc -vV`, the target, debug assertions, target features and the rustflags without
@@ -269,7 +270,8 @@ pub fn normalize(p: &Path) -> PathBuf {
 }
 
 /// Package name -> directory for every path package reachable from `start_dir`, plus the
-/// `[patch.*]` path entries of the workspace manifest.
+/// `[patch.*]` path entries of the workspace manifest and of the Cargo config files in the
+/// workspace root and its parents (a fork checkout used for local editing).
 pub fn path_packages(root: &Path, start_dir: &Path) -> Result<BTreeMap<String, PathBuf>, String> {
     let ws = std::fs::read_to_string(root.join("Cargo.toml")).map_err(|e| format!("workspace Cargo.toml: {e}"))?;
     let mut workspace_deps = BTreeMap::new();
@@ -306,6 +308,32 @@ pub fn path_packages(root: &Path, start_dir: &Path) -> Result<BTreeMap<String, P
             let name = std::fs::read_to_string(dir.join("Cargo.toml")).ok().and_then(|m| package_name(&m)).unwrap_or(k);
             out.insert(name, dir);
         }
+    }
+    // Cargo config `[patch.*]` path entries: a path is relative to the folder that holds `.cargo`;
+    // the nearest config wins, as in Cargo.
+    let mut from_config = BTreeMap::new();
+    for base in root.ancestors() {
+        for file in [".cargo/config.toml", ".cargo/config"] {
+            let Ok(text) = std::fs::read_to_string(base.join(file)) else { continue };
+            let mut in_patch = false;
+            for line in text.lines() {
+                let t = line.trim();
+                if t.starts_with('[') {
+                    in_patch = t.starts_with("[patch.");
+                    continue;
+                }
+                if !in_patch || t.starts_with('#') {
+                    continue;
+                }
+                if let Some((k, p)) = inline_path(t) {
+                    from_config.entry(k).or_insert_with(|| normalize(&base.join(p)));
+                }
+            }
+        }
+    }
+    for (k, dir) in from_config {
+        let name = std::fs::read_to_string(dir.join("Cargo.toml")).ok().and_then(|m| package_name(&m)).unwrap_or(k);
+        out.insert(name, dir);
     }
     Ok(out)
 }

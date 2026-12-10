@@ -376,3 +376,295 @@ impl SharedPreparedCache {
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+    pub(super) fn prepared() -> PreparedShader {
+        let source = SourceIdentity {
+            path: "data/test.bin".into(),
+            resource_sha256: "1".repeat(64),
+            resource_bytes: 32,
+            offset: 0,
+            byte_count: 32,
+            dxbc_sha256: "2".repeat(64),
+            stage: crate::Stage::Compute,
+        };
+        let contract = serde_json::json!({"profile":"authored test only","resources":{"revision":crate::resource_contract::RESOURCE_REVISION,"resources":[]},"draw":null});
+        let link = serde_json::Value::Null;
+        let target = serde_json::json!({"revision":"d2r-iridia50-target-v1","backend":"dx12","max_bind_groups":4,"max_bindings_per_bind_group":1000,"max_uniform_buffer_binding_size":65536,"max_storage_buffer_binding_size":134217728,"compute":{"max_invocations_per_workgroup":256,"max_workgroup_size":[256,256,64],"max_workgroup_storage_size":16384}});
+        let manifest = serde_json::json!({"stage":"compute","entry_point":"main","gpu_verified":false,"stock_naga_validated":true,"outstanding_notes":[],"source_declarations":[],"bindings":{"revision":crate::resource_contract::RESOURCE_REVISION,"resources":[],"standalone_exact_view_rebase_required":true,"host_resource_presence_proved":false,"resolved_notes":[],"storage_formats":[]},"draw":null,"storage_buffer_transport":[],"compute_contract":{"workgroup_size":[1,1,1],"invocations":1,"workgroup_memory_bytes":0,"required_limits_checked":true,"actual_device_attested":false}});
+        let id = CacheIdentity::current(
+            source,
+            &contract,
+            &link,
+            &target,
+            &manifest,
+            BTreeMap::new(),
+        )
+        .unwrap();
+        PreparedShader::checked(
+            id,
+            contract,
+            link,
+            target,
+            manifest,
+            "@compute @workgroup_size(1) fn main() {}".into(),
+        )
+        .unwrap()
+    }
+    pub(super) fn temp() -> PathBuf {
+        std::env::temp_dir().join(format!(
+            "d2r-iridia50-cache-{}-{}",
+            std::process::id(),
+            TEMP_ID.fetch_add(1, Ordering::Relaxed)
+        ))
+    }
+    #[test]
+    fn deterministic_atomic_replay_and_no_overwrite() {
+        let root = temp();
+        let p = prepared();
+        let path = store_cache(&root, &p).unwrap();
+        let before = fs::read(&path).unwrap();
+        assert_eq!(load_cache(&root, p.identity()).unwrap(), p);
+        store_cache(&root, &p).unwrap();
+        assert_eq!(fs::read(path).unwrap(), before);
+        let _ = fs::remove_dir_all(root);
+    }
+    #[test]
+    fn corrupt_or_stale_cache_fails_without_republication() {
+        let root = temp();
+        let p = prepared();
+        let path = store_cache(&root, &p).unwrap();
+        let mut v: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        v["payload"]["payload"]["text"] = Value::String("garbage".into());
+        fs::write(&path, serde_json::to_vec(&v).unwrap()).unwrap();
+        assert!(load_cache(&root, p.identity()).is_err());
+        assert!(store_cache(&root, &p).is_err());
+        let mut stale = p.identity().clone();
+        stale.adapter_revision = "old-vkd3d".into();
+        assert!(load_cache(&root, &stale).is_err());
+        let _ = fs::remove_dir_all(root);
+    }
+    #[test]
+    fn share_live_allocations_and_reclaim_budget() {
+        let p = prepared();
+        let size = serde_json::to_vec(&p).unwrap().len();
+        let mut c = SharedPreparedCache::new(1, size).unwrap();
+        let a = c.intern(p.clone()).unwrap();
+        let b = c.intern(p.clone()).unwrap();
+        assert!(Arc::ptr_eq(&a, &b));
+        let mut other = p.clone();
+        other.identity.source.path = "data/next.bin".into();
+        assert!(c.intern(other.clone()).is_err());
+        drop(a);
+        drop(b);
+        assert!(c.intern(other).is_ok());
+    }
+    #[test]
+    fn cache_identity_covers_contract_link_target_and_pass() {
+        let p = prepared();
+        let original = p.identity.key().unwrap();
+        for field in ["contract", "link", "target", "pass", "source"] {
+            let mut id = p.identity.clone();
+            match field {
+                "contract" => id.caller_contract_sha256 = "3".repeat(64),
+                "link" => id.linked_interface_sha256 = "4".repeat(64),
+                "target" => id.target_capabilities_sha256 = "5".repeat(64),
+                "pass" => {
+                    id.passes.insert("test".into(), 1);
+                }
+                _ => id.source.dxbc_sha256 = "6".repeat(64),
+            }
+            assert_ne!(id.key().unwrap(), original);
+        }
+    }
+}
+
+#[cfg(test)]
+mod precision58_tests {
+    use super::*;
+    #[test]
+    fn precision58_mandatory_cache_versions() {
+        let source = SourceIdentity {
+            path: "authored/cpu.dxbc".into(),
+            resource_sha256: "a".repeat(64),
+            resource_bytes: 64,
+            offset: 0,
+            byte_count: 64,
+            dxbc_sha256: "b".repeat(64),
+            stage: crate::Stage::Compute,
+        };
+        let c = CacheIdentity::current(
+            source,
+            &Value::Null,
+            &Value::Null,
+            &Value::Null,
+            &Value::Null,
+            BTreeMap::new(),
+        )
+        .unwrap();
+        c.validate_current().unwrap();
+        assert_eq!(
+            (
+                c.program_version,
+                c.lifter_version,
+                c.precision_receipt_revision,
+                c.precision_policy_revision
+            ),
+            (7, 32, 17, 1)
+        );
+        assert_eq!(c.schema, "d2r-iridia104-cache-v7");
+        assert_eq!(c.adapter_revision, "d2r-iridia865d-r3r4-v1-precision32");
+        // These explicit predecessor values must not be relabelled as648.
+        for old_lifter in [20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31] {
+            let mut old = c.clone();
+            old.lifter_version = old_lifter;
+            assert_ne!(old.key().unwrap(), c.key().unwrap());
+            assert!(old.validate_current().is_err());
+        }
+        let mut receipt6 = c.clone();
+        receipt6.precision_receipt_revision = 16;
+        assert_ne!(receipt6.key().unwrap(), c.key().unwrap());
+        assert!(receipt6.validate_current().is_err());
+        // Pre-repair payloads used Vulkan's Y/depth transformations internally.
+        // Their otherwise-current cache identity must not be reused.
+        let mut before_transport_fix = c.clone();
+        before_transport_fix.adapter_revision = "d2r-iridia83-source-exp-v1-precision16".into();
+        assert_ne!(before_transport_fix.key().unwrap(), c.key().unwrap());
+        assert!(matches!(before_transport_fix.validate_current(),
+            Err(Error::Identity(ref message)) if message == "stale Iridia converter identity"));
+        for revision in ["d2r-iridia865c-tolerance-v1-precision31", "d2r-iridia865c-r2-carrier-v1-precision30", "d2r-iridia865e-max-warp-v1-precision30", "d2r-iridia865d-frc-warp-v1-precision29", "d2r-iridia865c-temp-copy-v1-precision28", "d2r-iridia865b-conditional-move-v1-precision27", "d2r-iridia865-less-compare-v1-precision26", "d2r-iridia849c-exact-bits-v1-precision25", "d2r-iridia849b-source-modifier-v1-precision24", "d2r-iridia849-round-ni-floor-v1-precision23", "d2r-iridia648-wrist-sample-v1-precision22", "d2r-iridia127-runtime-array-v1-precision18", "d2r-iridia122-composed-v2-precision18", "d2r-iridia122-composed-v1-precision18", "d2r-iridia113-imported-interface-v1-precision18", "d2r-iridia119-interchange-v1-precision16"] {
+            let mut old=c.clone();old.adapter_revision=revision.into();
+            assert_ne!(old.key().unwrap(),c.key().unwrap());
+            assert!(old.validate_current().is_err());
+        }
+        // Shape is unchanged, but each old mandatory identity independently refuses.
+        for field in ["lifter_version", "adapter_revision", "decoder_version", "all_source71"] {
+            let mut old = c.clone();
+            if field == "lifter_version" || field == "all_source71" { old.lifter_version = 15; }
+            if field == "adapter_revision" || field == "all_source71" {
+                old.adapter_revision = "d2r-iridia71-source-exp-v1-precision15".into();
+            }
+            if field == "decoder_version" || field == "all_source71" {
+                old.decoder_version = "0.5.0+d2r-precision48-lifter13".into();
+            }
+            assert_ne!(old.key().unwrap(), c.key().unwrap());
+            assert!(matches!(old.validate_current(), Err(Error::Identity(ref message))
+                if message == "stale Iridia converter identity"));
+            assert!(matches!(load_cache(Path::new("nonexistent-source71-cache"), &old),
+                Err(Error::Identity(ref message)) if message == "stale Iridia converter identity"));
+        }
+
+        for field in [
+            "program_version",
+            "lifter_version",
+            "precision_receipt_revision",
+            "precision_policy_revision",
+        ] {
+            let mut v = serde_json::to_value(&c).unwrap();
+            v[field] = 0.into();
+            let old: CacheIdentity = serde_json::from_value(v).unwrap();
+            assert!(old.validate_current().is_err());
+            let mut v = serde_json::to_value(&c).unwrap();
+            v.as_object_mut().unwrap().remove(field);
+            assert!(serde_json::from_value::<CacheIdentity>(v).is_err());
+        }
+    }
+}
+
+#[cfg(test)] mod payload104_tests {
+use super::*;
+fn dst(r: u32, m: u8) -> Vec<u32> {
+    vec![2 | ((m as u32) << 4) | (1 << 20), r]
+}
+fn src(r: u32, s: [u8; 4]) -> Vec<u32> {
+    vec![
+        6 | s
+            .iter()
+            .enumerate()
+            .map(|(i, x)| (*x as u32) << (4 + 2 * i))
+            .sum::<u32>()
+            | (1 << 20),
+        r,
+    ]
+}
+fn op(code: u32, m: u8, args: Vec<Vec<u32>>) -> Vec<u32> {
+    let mut v = vec![code | ((m as u32) << 19)];
+    v.extend(args.into_iter().flatten());
+    v[0] |= (v.len() as u32) << 24;
+    v
+}
+fn words(body: Vec<Vec<u32>>, flags: Option<u32>, vertex: bool) -> Vec<u32> {
+    let mut w = vec![if vertex { 0x10050 } else { 0x50050 }, 0];
+    if let Some(f) = flags {
+        w.push((1 << 24) | 106 | (f << 11));
+    }
+    w.extend([0x02000068, 8]);
+    if !vertex {
+        w.extend([0x0400009b, 1, 1, 1]);
+    }
+    w.extend(body.into_iter().flatten());
+    w.push(0x0100003e);
+    w[1] = w.len() as u32;
+    w
+}
+fn bytes(w: &[u32]) -> Vec<u8> {
+    w.iter().flat_map(|v| v.to_le_bytes()).collect()
+}
+fn container(w: &[u32], mut chunks: Vec<([u8; 4], Vec<u8>)>) -> Vec<u8> {
+    for tag in [*b"ISGN", *b"OSGN"] {
+        if !chunks.iter().any(|(t, _)| *t == tag) {
+            chunks.push((tag, bytes(&[0, 8])));
+        }
+    }
+    chunks.push((*b"SHEX", bytes(w)));
+    let mut at = 32 + 4 * chunks.len();
+    let mut offsets = vec![];
+    for (_, c) in &chunks {
+        offsets.push(at as u32);
+        at += 8 + c.len();
+    }
+    let mut b = b"DXBC".to_vec();
+    b.extend([0; 16]);
+    b.extend(bytes(&[1, at as u32, chunks.len() as u32]));
+    b.extend(bytes(&offsets));
+    for (tag, c) in chunks {
+        b.extend(tag);
+        b.extend((c.len() as u32).to_le_bytes());
+        b.extend(c);
+    }
+    b
+}
+
+#[test] fn controlled_roundtrip_tampering_and_shared_owners() {
+ let raw=container(&words(vec![op(54,1,vec![dst(0,1),vec![1|(4<<12),1.0f32.to_bits()]]),op(25,1,vec![dst(0,1),src(0,[0;4])]),op(56,1,vec![dst(1,1),src(0,[0;4]),src(0,[0;4])])],Some(1),false),vec![]);
+ let program=iridia_dxbc::lift(&raw).unwrap();
+ let carrier=crate::precision_carrier::prepare_spirv(&program,&Default::default()).unwrap();
+ let payload=crate::payload104::ShaderPayload104::controlled(&carrier).unwrap();
+ assert!(payload.wgsl().is_err());
+ let mut p=super::tests::prepared();
+ p.identity.source.dxbc_sha256=crate::sha256(&raw);
+ p=PreparedShader::checked_payload(p.identity,p.caller_contract,p.linked_interface,p.target_capabilities,p.manifest,payload).unwrap();
+
+ let source_identity=SourceIdentity{path:"authored/controlled104.dxbc".into(),resource_sha256:crate::sha256(&raw),resource_bytes:raw.len() as u64,offset:0,byte_count:raw.len() as u64,dxbc_sha256:crate::sha256(&raw),stage:crate::Stage::Compute};
+ let source=crate::extract_original(&source_identity,|_|Ok(raw.clone())).unwrap();
+ let caller=p.resource_contract().unwrap();let target=p.target_contract().unwrap();
+ assert!(crate::compute::prepare_compute("authored104",&source,&caller,&target).is_err(),"ordinary preparation guard remains");
+ let actual=crate::compute::prepare_controlled_compute104("authored104",&source,&caller,&target).unwrap();
+ assert_eq!(actual.payload().kind(),"controlled-spirv104");actual.validate_artifact().unwrap();
+ let root=super::tests::temp();store_cache(&root,&p).unwrap();
+ assert_eq!(load_cache(&root,p.identity()).unwrap(),p);
+ let mut cache=SharedPreparedCache::new(2,1<<24).unwrap();
+ let a=cache.intern(p.clone()).unwrap();let b=cache.intern(p.clone()).unwrap();assert!(Arc::ptr_eq(&a,&b));
+ for key in ["payload_kind","payload_sha256","consumed_build_identity_sha256"] {let mut v=serde_json::to_value(&p).unwrap();v["identity"][key]=Value::String("0".repeat(64));let bad:PreparedShader=serde_json::from_value(v).unwrap();assert!(bad.validate_artifact().is_err(),"{key}");}
+ for (key,value) in [("entry_point",serde_json::json!("wrong")),("stage",serde_json::json!("vertex")),("bindings",serde_json::json!({}))] {
+  let mut bad=p.clone();bad.manifest[key]=value;bad.identity.manifest_sha256=sha256(&canonical_bytes(&bad.manifest).unwrap());assert!(bad.validate_artifact().is_err(),"{key}");
+ }
+ let mut v=serde_json::to_value(&p).unwrap();v["payload"]["words"][0]=serde_json::json!(0);let mut bad:PreparedShader=serde_json::from_value(v).unwrap();bad.identity.payload_sha256=bad.payload.digest();bad.identity.payload_bytes_sha256=bad.payload.bytes_sha256();assert!(bad.validate_artifact().is_err());
+ let _=fs::remove_dir_all(root);
+}
+}
+
+#[cfg(test)]
+#[path = "readonly_storage127_tests.rs"]
+mod readonly_storage127_tests;

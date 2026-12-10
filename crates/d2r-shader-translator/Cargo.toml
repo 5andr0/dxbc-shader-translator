@@ -5,9 +5,9 @@ edition.workspace = true
 license = "GPL-3.0-or-later"
 publish.workspace = true
 
-# The separate GPL program that translates the original D2R shaders for the viewer.
-# It links the GPL translator crates (d2r-shader-iridia, d2r-iridia-terrain53 and their iridia
-# dependencies) and runs their unchanged functions; the viewer (MIT) reaches it only as a process.
+# The separate program that translates the original D2R shaders for the viewer.
+# It links the translator crates (d2r-shader-iridia, d2r-iridia-terrain53 and their GPL-3.0-or-later
+# iridia dependencies) and runs their unchanged functions; the viewer reaches it only as a process.
 [[bin]]
 name = "d2r-shader-translator"
 path = "src/main.rs"

@@ -78,3 +78,37 @@ pub fn emitted(block:&ir::Block,out:&mut BTreeSet<usize>){
     for s in block{match s{ir::Statement::Emit(r)=>out.extend(r.clone().map(|h|h.index())),ir::Statement::Block(b)=>emitted(b,out),ir::Statement::If{accept,reject,..}=>{emitted(accept,out);emitted(reject,out)},ir::Statement::Switch{cases,..}=>{for c in cases{emitted(&c.body,out)}},ir::Statement::Loop{body,continuing,..}=>{emitted(body,out);emitted(continuing,out)},_=>{}}}
 }
 
+#[cfg(test)]mod tests{
+    use super::*;
+    const FIXTURE:&str="@group(1) @binding(8) var<storage,read> data:array<vec4<u32>>; @fragment fn main(@location(0) @interpolate(flat) idx:u32)->@location(0) vec4<u32>{let count=arrayLength(&data);let inside=idx<count;let safe=select(0u,idx,inside);let value=data[safe];let result=select(vec4<u32>(0u),value,vec4<bool>(inside));return RESULT;}";
+    fn fixture(result:&str)->(ir::Module,BTreeSet<usize>){
+        let mut m=ir::front::wgsl::parse_str(&FIXTURE.replace("RESULT",result)).unwrap();
+        let f=&mut m.entry_points[0].function;f.named_expressions.clear();
+        let (h,condition,accept)=f.expressions.iter().find_map(|(h,e)|if let E::Select{condition,accept,..}=*e{matches!(f.expressions[accept],E::Load{..}).then_some((h,condition,accept))}else{None}).unwrap();
+        let E::Load{pointer}=f.expressions[accept]else{panic!()};let E::Access{index:safe,..}=f.expressions[pointer]else{panic!()};
+        let raw=if let E::Splat{value,..}=f.expressions[condition]{value}else{condition};let E::Binary{right:len,..}=f.expressions[raw]else{panic!()};
+        let guards=[len.index(),raw.index(),safe.index(),pointer.index(),accept.index(),condition.index()].into();
+        let ty=m.types.iter().find_map(|(h,t)|matches!(t.inner,ir::TypeInner::Vector{size:ir::VectorSize::Quad,scalar:ir::Scalar{kind:ir::ScalarKind::Uint,width:4}}).then_some(h)).unwrap();
+        f.expressions[h]=E::ZeroValue(ty);remove_emit_handles(&mut f.body,&[h.index()].into());
+        (m,guards)
+    }
+    fn stock_query(m:&ir::Module)->bool{
+        let vi=ir::valid::Validator::new(ir::valid::ValidationFlags::all(),ir::valid::Capabilities::all()).validate(m).unwrap();let text=ir::back::wgsl::write_string(m,&vi,ir::back::wgsl::WriterFlags::empty()).unwrap();
+        let s=naga::front::wgsl::parse_str(&text).unwrap();let si=naga::valid::Validator::new(naga::valid::ValidationFlags::all(),naga::valid::Capabilities::all()).validate(&s).unwrap();s.global_variables.iter().any(|(h,g)|g.binding==Some(naga::ResourceBinding{group:1,binding:8})&&!si.get_entry_point(0)[h].is_empty())
+    }
+    #[test]fn exact_dead_guard_scope_cleanup_is_idempotent_without_expression_changes(){
+        let(mut m,guards)=fixture("result");let before=format!("{:?}",m.entry_points[0].function.expressions);let globals=format!("{:?}",m.global_variables);
+        let removed=remove_dead_guard_emits(&mut m.entry_points[0].function,&guards).unwrap();assert!(!removed.is_empty());assert_eq!(before,format!("{:?}",m.entry_points[0].function.expressions));assert_eq!(globals,format!("{:?}",m.global_variables));assert!(!stock_query(&m));
+        let stable=format!("{m:?}");assert!(remove_dead_guard_emits(&mut m.entry_points[0].function,&guards).unwrap().is_empty());assert_eq!(stable,format!("{m:?}"));
+    }
+    #[test]fn a_live_guard_query_is_rejected_atomically(){
+        let(mut m,guards)=fixture("result+vec4<u32>(count)");assert!(stock_query(&m));let before=format!("{m:?}");assert!(remove_dead_guard_emits(&mut m.entry_points[0].function,&guards).is_err());assert_eq!(before,format!("{m:?}"));
+    }
+    #[test]fn an_independent_live_query_is_not_removed_or_assigned_a_default(){
+        let(mut m,guards)=fixture("result+vec4<u32>(arrayLength(&data))");let queries:Vec<_>=m.entry_points[0].function.expressions.iter().filter(|(_,e)|matches!(e,E::ArrayLength(_))).map(|(h,e)|(h.index(),format!("{e:?}"))).collect();assert_eq!(queries.len(),2);
+        remove_dead_guard_emits(&mut m.entry_points[0].function,&guards).unwrap();assert!(stock_query(&m));let after:Vec<_>=m.entry_points[0].function.expressions.iter().filter(|(_,e)|matches!(e,E::ArrayLength(_))).map(|(h,e)|(h.index(),format!("{e:?}"))).collect();assert_eq!(queries,after);
+    }
+    #[test]fn an_unclassified_dead_dependency_escape_is_rejected_atomically(){
+        let(mut m,guards)=fixture("result");let f=&mut m.entry_points[0].function;let q=f.expressions.iter().find_map(|(h,e)|matches!(e,E::ArrayLength(_)).then_some(h)).unwrap();f.expressions.append(E::As{expr:q,kind:ir::ScalarKind::Uint,convert:Some(4)},ir::Span::UNDEFINED);let before=format!("{m:?}");assert!(remove_dead_guard_emits(&mut m.entry_points[0].function,&guards).is_err());assert_eq!(before,format!("{m:?}"));
+    }
+}

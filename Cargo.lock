@@ -138,8 +138,10 @@ dependencies = [
 name = "d2r-shader"
 version = "0.1.0"
 dependencies = [
+ "iridia-dxbc",
  "libloading",
  "naga",
+ "primase-naga",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -155,6 +157,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "structured-zstd",
 ]
 
 [[package]]
@@ -322,6 +325,7 @@ dependencies = [
 [[package]]
 name = "iridia"
 version = "0.5.0"
+source = "git+https://github.com/5andr0/iridia?rev=703d49f9da1f276868b06e67c7e7ffc4c1ecaabd#703d49f9da1f276868b06e67c7e7ffc4c1ecaabd"
 dependencies = [
  "dxbc-reader",
  "iridia-interface",
@@ -335,6 +339,7 @@ dependencies = [
 [[package]]
 name = "iridia-dxbc"
 version = "0.5.0"
+source = "git+https://github.com/5andr0/iridia?rev=703d49f9da1f276868b06e67c7e7ffc4c1ecaabd#703d49f9da1f276868b06e67c7e7ffc4c1ecaabd"
 dependencies = [
  "dxbc-reader",
  "dxcontainer",
@@ -345,8 +350,7 @@ dependencies = [
 [[package]]
 name = "iridia-interface"
 version = "0.5.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "891da8ab0869ffaabbac7985bc90098170f533cee2a8593a300de197af13cb1d"
+source = "git+https://github.com/5andr0/iridia?rev=703d49f9da1f276868b06e67c7e7ffc4c1ecaabd#703d49f9da1f276868b06e67c7e7ffc4c1ecaabd"
 dependencies = [
  "iridia-ir",
  "serde",
@@ -355,6 +359,7 @@ dependencies = [
 [[package]]
 name = "iridia-ir"
 version = "0.5.0"
+source = "git+https://github.com/5andr0/iridia?rev=703d49f9da1f276868b06e67c7e7ffc4c1ecaabd#703d49f9da1f276868b06e67c7e7ffc4c1ecaabd"
 dependencies = [
  "serde",
  "serde_json",
@@ -364,8 +369,7 @@ dependencies = [
 [[package]]
 name = "iridia-passes"
 version = "0.5.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b40406ab40a267c0034a9f7da795df1dff8627fcc45aa8ed6cace4bfb6965765"
+source = "git+https://github.com/5andr0/iridia?rev=703d49f9da1f276868b06e67c7e7ffc4c1ecaabd#703d49f9da1f276868b06e67c7e7ffc4c1ecaabd"
 dependencies = [
  "iridia-ir",
 ]
@@ -413,6 +417,7 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 [[package]]
 name = "naga"
 version = "30.0.1"
+source = "git+https://github.com/5andr0/wgpu?rev=bb54fda505441740030b93bd6807cfebb1438bcd#bb54fda505441740030b93bd6807cfebb1438bcd"
 dependencies = [
  "arrayvec",
  "bit-set",
@@ -438,8 +443,7 @@ dependencies = [
 [[package]]
 name = "naga-types"
 version = "30.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "590afbf58a6f4f62873cd5cff4468061844bafa1cdf399cc954537c22d768d49"
+source = "git+https://github.com/5andr0/wgpu?rev=bb54fda505441740030b93bd6807cfebb1438bcd#bb54fda505441740030b93bd6807cfebb1438bcd"
 dependencies = [
  "hashbrown 0.17.1",
  "indexmap",
@@ -487,6 +491,7 @@ dependencies = [
 [[package]]
 name = "primase-naga"
 version = "30.0.1"
+source = "git+https://github.com/5andr0/primase-naga?rev=daf648d48c185bffee2b619637166009022630a2#daf648d48c185bffee2b619637166009022630a2"
 dependencies = [
  "arrayvec",
  "bit-set",
@@ -608,6 +613,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "structured-zstd"
+version = "0.4.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5541de742174ab5d5309a27acc720e231c4194ebb4a83e3671aaeb8736caad06"
+dependencies = [
+ "twox-hash",
+]
+
+[[package]]
 name = "syn"
 version = "2.0.119"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -648,6 +662,12 @@ dependencies = [
  "quote",
  "syn 3.0.9",
 ]
+
+[[package]]
+name = "twox-hash"
+version = "2.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "86a801b3cea342a06d468c8710662aa29e5e05e4f5c0d62f00bbb7f2ad7941c2"
 
 [[package]]
 name = "typenum"

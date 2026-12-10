@@ -523,3 +523,6 @@ pub(crate) fn cached(p: &PreparedShader) -> Result<()> {
     Ok(())
 }
 
+#[cfg(test)]
+#[path = "foliage883_tests.rs"]
+pub(crate) mod foliage883_tests;

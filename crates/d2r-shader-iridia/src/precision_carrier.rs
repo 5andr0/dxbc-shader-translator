@@ -105,6 +105,8 @@ impl PreparedSpirv {
     pub fn emission_report648(&self)->&ir::correspondence::EmissionReport{&self.emitted}
     pub fn import_report648(&self)->&naga::correspondence::ImportReport{&self.import_report}
     pub fn bit_exact(&self) -> &[crate::bit_carrier575::JoinedBits575] { &self.bit_exact }
+    #[cfg(test)]
+    pub(crate) fn emitted_for_bit_test(&self) -> &ir::correspondence::EmissionReport { &self.emitted }
     pub fn unary(&self) -> &[crate::unary_carrier::JoinedUnary] {
         &self.unary
     }
@@ -611,4 +613,668 @@ pub fn prepare_pair(
     )?;
     Ok((vs, ps))
 }
+#[cfg(test)]
+mod precision58_tests {
+    use super::*;
+    fn program() -> iridia::Program {
+        program_with_mov(false)
+    }
+    pub(super) fn program_with_mov(mov: bool) -> iridia::Program {
+        let w: Vec<u32> = vec![
+            0x50050, 20, 0x0100086a, 0x02000068, 1, 0x0400009b, 1, 1, 1, 0x0a080000, 0x00100012, 0,
+            0x00004001, 0x3f800000, 0x00004001, 0x40000000, 0x0100003e,
+        ];
+        let mut w = w;
+        w[1] = w.len() as u32;
+        w[9] = (7 << 24) | (1 << 19); // ADD scalar literals
+        if mov {
+            w.truncate(9);
+            w.extend([
+                (5 << 24) | (8 << 19) | 54,
+                0x00100082,
+                0,
+                0x00004001,
+                0x3fa00000,
+                (7 << 24) | (8 << 19),
+                0x00100082,
+                0,
+                0x00100ff6,
+                0,
+                0x00004001,
+                0x40000000,
+                0x0100003e,
+            ]);
+            w[1] = w.len() as u32;
+        }
+        let bytes: Vec<u8> = w.iter().flat_map(|w| w.to_le_bytes()).collect();
+        let chunks = [
+            (*b"ISGN", vec![0, 0, 0, 0, 8, 0, 0, 0]),
+            (*b"OSGN", vec![0, 0, 0, 0, 8, 0, 0, 0]),
+            (*b"SHEX", bytes),
+        ];
+        let mut b = b"DXBC".to_vec();
+        b.extend([0; 16]);
+        let len = 44 + chunks.iter().map(|(_, b)| 8 + b.len()).sum::<usize>();
+        for x in [1, len as u32, 3] {
+            b.extend(x.to_le_bytes())
+        }
+        let mut at = 44u32;
+        for (_, c) in &chunks {
+            b.extend(at.to_le_bytes());
+            at += 8 + c.len() as u32;
+        }
+        for (tag, c) in chunks {
+            b.extend(tag);
+            b.extend((c.len() as u32).to_le_bytes());
+            b.extend(c)
+        }
+        iridia_dxbc::lift(&b).unwrap()
+    }
+    pub(super) fn program_exp71() -> iridia::Program {
+        let mov = true;
+        let w: Vec<u32> = vec![
+            0x50050, 20, 0x0100086a, 0x02000068, 1, 0x0400009b, 1, 1, 1, 0x0a080000, 0x00100012, 0,
+            0x00004001, 0x3f800000, 0x00004001, 0x40000000, 0x0100003e,
+        ];
+        let mut w = w;
+        w[1] = w.len() as u32;
+        w[9] = (7 << 24) | (1 << 19); // ADD scalar literals
+        if mov {
+            w.truncate(9);
+            w.extend([
+                (5 << 24) | (8 << 19) | 54,
+                0x00100082,
+                0,
+                0x00004001,
+                0x3fa00000,
+                (7 << 24) | (8 << 19),
+                0x00100082,
+                0,
+                0x00100ff6,
+                0,
+                0x00004001,
+                0x40000000,
+                0x0100003e,
+            ]);
+            w.pop();
+            w.extend([
+                (5 << 24) | (8 << 19) | 25,
+                0x00100082,
+                0,
+                0x00100ff6,
+                0,
+                (7 << 24) | (8 << 19) | 56,
+                0x00100082,
+                0,
+                0x00100ff6,
+                0,
+                0x00004001,
+                0x40000000,
+                0x0100003e,
+            ]);
+            w[1] = w.len() as u32;
+        }
+        let bytes: Vec<u8> = w.iter().flat_map(|w| w.to_le_bytes()).collect();
+        let chunks = [
+            (*b"ISGN", vec![0, 0, 0, 0, 8, 0, 0, 0]),
+            (*b"OSGN", vec![0, 0, 0, 0, 8, 0, 0, 0]),
+            (*b"SHEX", bytes),
+        ];
+        let mut b = b"DXBC".to_vec();
+        b.extend([0; 16]);
+        let len = 44 + chunks.iter().map(|(_, b)| 8 + b.len()).sum::<usize>();
+        for x in [1, len as u32, 3] {
+            b.extend(x.to_le_bytes())
+        }
+        let mut at = 44u32;
+        for (_, c) in &chunks {
+            b.extend(at.to_le_bytes());
+            at += 8 + c.len() as u32;
+        }
+        for (tag, c) in chunks {
+            b.extend(tag);
+            b.extend((c.len() as u32).to_le_bytes());
+            b.extend(c)
+        }
+        iridia_dxbc::lift(&b).unwrap()
+    }
+    fn reseal(p: &mut iridia::Program) {
+        let mut r = PrecisionReceipt::new(p.precision.records().to_vec());
+        for w in p.precision.visited() {
+            r.visit(*w)
+        }
+        for b in p.precision.bindings() {
+            r.bind(b.clone())
+        }
+        for mov in p.precision.exact_moves() {
+            for a in &mov.assignments {
+                r.bind_exact_assignment(
+                    mov.source_word,
+                    a.pointer.clone(),
+                    a.value.clone(),
+                    a.lanes.clone(),
+                );
+            }
+        }
+        r.seal_initial(&p.module, p.provenance.source_hash.as_deref())
+            .unwrap();
+        p.precision = r;
+    }
+    #[test]
+    fn precision58_stale_reports_and_specialization() {
+        let p = program();
+        let mut a = prepare_spirv(&p, &Default::default()).unwrap();
+        a.emitted.revision = 9;
+        assert!(a.validate_payload(a.words()).unwrap_err().contains("Stale"));
+        let mut p = p;
+        let ty = p.module.types.insert(
+            ir::Type {
+                name: None,
+                inner: ir::TypeInner::Scalar(ir::Scalar::F32),
+            },
+            ir::Span::UNDEFINED,
+        );
+        p.module.overrides.append(
+            ir::Override {
+                name: Some("test".into()),
+                id: None,
+                ty,
+                init: None,
+            },
+            ir::Span::UNDEFINED,
+        );
+        reseal(&mut p);
+        assert!(
+            prepare_spirv(&p, &Default::default())
+                .unwrap_err()
+                .contains("overrides")
+        );
+    }
+    #[test]
+    fn precision64_actual_lod_and_dependency_rejection() {
+        let mut p = program_with_mov(true);
+        let image_ty = p.module.types.insert(
+            ir::Type {
+                name: None,
+                inner: ir::TypeInner::Image {
+                    dim: ir::ImageDimension::D2,
+                    arrayed: false,
+                    class: ir::ImageClass::Depth { multi: false },
+                },
+            },
+            ir::Span::UNDEFINED,
+        );
+        let sampler_ty = p.module.types.insert(
+            ir::Type {
+                name: None,
+                inner: ir::TypeInner::Sampler { comparison: false },
+            },
+            ir::Span::UNDEFINED,
+        );
+        let coord_ty = p.module.types.insert(
+            ir::Type {
+                name: None,
+                inner: ir::TypeInner::Vector {
+                    size: ir::VectorSize::Bi,
+                    scalar: ir::Scalar::F32,
+                },
+            },
+            ir::Span::UNDEFINED,
+        );
+        let mut global = |ty, binding| {
+            p.module.global_variables.append(
+                ir::GlobalVariable {
+                    name: None,
+                    space: ir::AddressSpace::Handle,
+                    binding: Some(ir::ResourceBinding { group: 0, binding }),
+                    ty,
+                    init: None,
+                    memory_decorations: Default::default(),
+                },
+                ir::Span::UNDEFINED,
+            )
+        };
+        let image = global(image_ty, 0);
+        let sampler = global(sampler_ty, 1);
+        let f = &mut p.module.entry_points[0].function;
+        let mut append = |e| f.expressions.append(e, ir::Span::UNDEFINED);
+        let image = append(ir::Expression::GlobalVariable(image));
+        let sampler = append(ir::Expression::GlobalVariable(sampler));
+        let coordinate = append(ir::Expression::ZeroValue(coord_ty));
+        let lod = append(ir::Expression::Literal(ir::Literal::F32(0.0)));
+        let _zero = append(ir::Expression::Literal(ir::Literal::U32(0)));
+        let sample = append(ir::Expression::ImageSample {
+            image,
+            sampler,
+            gather: None,
+            coordinate,
+            array_index: None,
+            offset: None,
+            level: ir::SampleLevel::Exact(lod),
+            depth_ref: None,
+            clamp_to_edge: false,
+        });
+        reseal(&mut p);
+        let before = p.module.clone();
+        let report = crate::sample_lod::repair_exact_lod(&mut p).unwrap();
+        assert_eq!(report.repaired.len(), 1);
+        assert_eq!(
+            p.precision.transforms().last().unwrap().replacements.len(),
+            1
+        );
+        ir::valid::Validator::new(
+            ir::valid::ValidationFlags::all(),
+            ir::valid::Capabilities::all(),
+        )
+        .validate(&p.module)
+        .unwrap();
+        let mut bad = p.module.clone();
+        bad.entry_points[0].function.expressions[sample] = ir::Expression::ZeroValue(coord_ty);
+        assert!(
+            p.precision
+                .unchanged_arithmetic(
+                    &p.module,
+                    &bad,
+                    iridia::precision::TransformKind::CallerNull
+                )
+                .unwrap_err()
+                .contains("ReachingUse")
+        );
+        let mut changed = before.clone();
+        changed.entry_points[0].function.expressions[lod] =
+            ir::Expression::Literal(ir::Literal::F32(0.5));
+        assert!(
+            p.precision
+                .unchanged_arithmetic(
+                    &before,
+                    &changed,
+                    iridia::precision::TransformKind::ExactZeroLod
+                )
+                .is_err()
+        );
+    }
+    #[test]
+    fn precision58_signedness_mapping_remains_unsupported() {
+        let mut u = vec![0x07230203, 0x10000, 0, 20, 0];
+        let mut push = |op: u32, v: &[u32]| {
+            u.push(((v.len() as u32 + 1) << 16) | op);
+            u.extend(v);
+        };
+        push(17, &[1]);
+        push(14, &[0, 1]);
+        push(15, &[5, 10, 0x6e69616d, 0]);
+        push(16, &[10, 17, 1, 1, 1]);
+        push(71, &[12, 42]);
+        push(19, &[1]);
+        push(33, &[2, 1]);
+        push(21, &[3, 32, 1]);
+        push(21, &[4, 32, 0]);
+        push(43, &[3, 5, 1]);
+        push(43, &[3, 6, 2]);
+        push(54, &[1, 10, 0, 2]);
+        push(248, &[11]);
+        push(128, &[4, 12, 5, 6]);
+        push(253, &[]);
+        push(56, &[]);
+        let (m, r) = naga::front::spv::Frontend::new(u.into_iter(), &Default::default())
+            .parse_with_report()
+            .unwrap();
+        naga::valid::Validator::new(
+            naga::valid::ValidationFlags::all(),
+            naga::valid::Capabilities::all(),
+        )
+        .validate(&m)
+        .unwrap();
+        assert!(matches!(
+            r.arithmetic.as_slice(),
+            [naga::correspondence::ImportedArithmetic::Unsupported { result_id: 12, .. }]
+        ));
+    }
+    #[test]
+    fn precision64_resource_binding_and_format_substitution() {
+        use crate::resource_contract::*;
+        let mut p = program_with_mov(true);
+        let ty = p.module.types.insert(
+            ir::Type {
+                name: None,
+                inner: ir::TypeInner::Image {
+                    dim: ir::ImageDimension::D2,
+                    arrayed: false,
+                    class: ir::ImageClass::Storage {
+                        format: ir::StorageFormat::Rgba32Float,
+                        access: ir::StorageAccess::STORE,
+                    },
+                },
+            },
+            ir::Span::UNDEFINED,
+        );
+        let g = p.module.global_variables.append(
+            ir::GlobalVariable {
+                name: None,
+                space: ir::AddressSpace::Handle,
+                binding: Some(ir::ResourceBinding {
+                    group: 3,
+                    binding: 0,
+                }),
+                ty,
+                init: None,
+                memory_decorations: Default::default(),
+            },
+            ir::Span::UNDEFINED,
+        );
+        p.interface.resources.push(iridia::Resource {
+            id: iridia::ResourceId(0),
+            count: 1,
+            kind: iridia::ResourceKind::Storage {
+                target: iridia::StorageTarget::Image {
+                    dim: iridia::TextureDim::D2,
+                    arrayed: false,
+                    sample: iridia::SampleType::Float,
+                },
+                access: iridia::Access::Write,
+            },
+            provenance: iridia::ResourceProvenance {
+                name: "authored storage declaration".into(),
+                d3d: Some(iridia::D3dBinding {
+                    class: iridia::D3dClass::UnorderedAccess,
+                    register: 0,
+                    space: 0,
+                }),
+                ..Default::default()
+            },
+        });
+        p.bindings.push((iridia::ResourceId(0), g));
+        reseal(&mut p);
+        let c = CallerContract {
+            revision: RESOURCE_REVISION.into(),
+            resources: vec![ResourceContract {
+                class: RegisterClass::UnorderedAccess,
+                register: 0,
+                space: 0,
+                count: 1,
+                group: 1,
+                binding: 7,
+                resource: ResourceContractKind::StorageImage {
+                    dimension: "d2".into(),
+                    arrayed: false,
+                    access: "write".into(),
+                    format: "R32Float".into(),
+                },
+            }],
+        };
+        let m = apply_resources(&mut p, &c).unwrap();
+        assert_eq!(m.storage_formats.len(), 1);
+        assert_eq!(p.precision.transforms().last().unwrap().resources.len(), 1);
+        p.precision
+            .validate(&p.module, p.provenance.source_hash.as_deref())
+            .unwrap();
+        let mut bad = c;
+        if let ResourceContractKind::StorageImage { format, .. } = &mut bad.resources[0].resource {
+            *format = "R32Uint".into()
+        };
+        let identity = p.precision.identity();
+        assert!(apply_resources(&mut p, &bad).is_err());
+        assert_eq!(identity, p.precision.identity());
+    }
+    #[test]
+    fn precision71_actual_lod_and_dependency_rejection() {
+        let mut p = program_exp71();
+        let image_ty = p.module.types.insert(
+            ir::Type {
+                name: None,
+                inner: ir::TypeInner::Image {
+                    dim: ir::ImageDimension::D2,
+                    arrayed: false,
+                    class: ir::ImageClass::Depth { multi: false },
+                },
+            },
+            ir::Span::UNDEFINED,
+        );
+        let sampler_ty = p.module.types.insert(
+            ir::Type {
+                name: None,
+                inner: ir::TypeInner::Sampler { comparison: false },
+            },
+            ir::Span::UNDEFINED,
+        );
+        let coord_ty = p.module.types.insert(
+            ir::Type {
+                name: None,
+                inner: ir::TypeInner::Vector {
+                    size: ir::VectorSize::Bi,
+                    scalar: ir::Scalar::F32,
+                },
+            },
+            ir::Span::UNDEFINED,
+        );
+        let mut global = |ty, binding| {
+            p.module.global_variables.append(
+                ir::GlobalVariable {
+                    name: None,
+                    space: ir::AddressSpace::Handle,
+                    binding: Some(ir::ResourceBinding { group: 0, binding }),
+                    ty,
+                    init: None,
+                    memory_decorations: Default::default(),
+                },
+                ir::Span::UNDEFINED,
+            )
+        };
+        let image = global(image_ty, 0);
+        let sampler = global(sampler_ty, 1);
+        let f = &mut p.module.entry_points[0].function;
+        let mut append = |e| f.expressions.append(e, ir::Span::UNDEFINED);
+        let image = append(ir::Expression::GlobalVariable(image));
+        let sampler = append(ir::Expression::GlobalVariable(sampler));
+        let coordinate = append(ir::Expression::ZeroValue(coord_ty));
+        let lod = append(ir::Expression::Literal(ir::Literal::F32(0.0)));
+        let _zero = append(ir::Expression::Literal(ir::Literal::U32(0)));
+        let sample = append(ir::Expression::ImageSample {
+            image,
+            sampler,
+            gather: None,
+            coordinate,
+            array_index: None,
+            offset: None,
+            level: ir::SampleLevel::Exact(lod),
+            depth_ref: None,
+            clamp_to_edge: false,
+        });
+        reseal(&mut p);
+        let before = p.module.clone();
+        let report = crate::sample_lod::repair_exact_lod(&mut p).unwrap();
+        assert_eq!(report.repaired.len(), 1);
+        assert_eq!(
+            p.precision.transforms().last().unwrap().replacements.len(),
+            1
+        );
+        ir::valid::Validator::new(
+            ir::valid::ValidationFlags::all(),
+            ir::valid::Capabilities::all(),
+        )
+        .validate(&p.module)
+        .unwrap();
+        let mut bad = p.module.clone();
+        bad.entry_points[0].function.expressions[sample] = ir::Expression::ZeroValue(coord_ty);
+        assert!(
+            p.precision
+                .unchanged_arithmetic(
+                    &p.module,
+                    &bad,
+                    iridia::precision::TransformKind::CallerNull
+                )
+                .unwrap_err()
+                .contains("ReachingUse")
+        );
+        let mut changed = before.clone();
+        changed.entry_points[0].function.expressions[lod] =
+            ir::Expression::Literal(ir::Literal::F32(0.5));
+        assert!(
+            p.precision
+                .unchanged_arithmetic(
+                    &before,
+                    &changed,
+                    iridia::precision::TransformKind::ExactZeroLod
+                )
+                .is_err()
+        );
+    }
+    #[test]
+    fn precision71_resource_binding_and_format_substitution() {
+        use crate::resource_contract::*;
+        let mut p = program_exp71();
+        let ty = p.module.types.insert(
+            ir::Type {
+                name: None,
+                inner: ir::TypeInner::Image {
+                    dim: ir::ImageDimension::D2,
+                    arrayed: false,
+                    class: ir::ImageClass::Storage {
+                        format: ir::StorageFormat::Rgba32Float,
+                        access: ir::StorageAccess::STORE,
+                    },
+                },
+            },
+            ir::Span::UNDEFINED,
+        );
+        let g = p.module.global_variables.append(
+            ir::GlobalVariable {
+                name: None,
+                space: ir::AddressSpace::Handle,
+                binding: Some(ir::ResourceBinding {
+                    group: 3,
+                    binding: 0,
+                }),
+                ty,
+                init: None,
+                memory_decorations: Default::default(),
+            },
+            ir::Span::UNDEFINED,
+        );
+        p.interface.resources.push(iridia::Resource {
+            id: iridia::ResourceId(0),
+            count: 1,
+            kind: iridia::ResourceKind::Storage {
+                target: iridia::StorageTarget::Image {
+                    dim: iridia::TextureDim::D2,
+                    arrayed: false,
+                    sample: iridia::SampleType::Float,
+                },
+                access: iridia::Access::Write,
+            },
+            provenance: iridia::ResourceProvenance {
+                name: "authored storage declaration".into(),
+                d3d: Some(iridia::D3dBinding {
+                    class: iridia::D3dClass::UnorderedAccess,
+                    register: 0,
+                    space: 0,
+                }),
+                ..Default::default()
+            },
+        });
+        p.bindings.push((iridia::ResourceId(0), g));
+        reseal(&mut p);
+        let c = CallerContract {
+            revision: RESOURCE_REVISION.into(),
+            resources: vec![ResourceContract {
+                class: RegisterClass::UnorderedAccess,
+                register: 0,
+                space: 0,
+                count: 1,
+                group: 1,
+                binding: 7,
+                resource: ResourceContractKind::StorageImage {
+                    dimension: "d2".into(),
+                    arrayed: false,
+                    access: "write".into(),
+                    format: "R32Float".into(),
+                },
+            }],
+        };
+        let m = apply_resources(&mut p, &c).unwrap();
+        assert_eq!(m.storage_formats.len(), 1);
+        assert_eq!(p.precision.transforms().last().unwrap().resources.len(), 1);
+        p.precision
+            .validate(&p.module, p.provenance.source_hash.as_deref())
+            .unwrap();
+        let mut bad = c;
+        if let ResourceContractKind::StorageImage { format, .. } = &mut bad.resources[0].resource {
+            *format = "R32Uint".into()
+        };
+        let identity = p.precision.identity();
+        assert!(apply_resources(&mut p, &bad).is_err());
+        assert_eq!(identity, p.precision.identity());
+    }
+}
 
+#[cfg(test)]
+mod precision64_tests {
+    use super::*;
+    #[test]
+    fn exact_move_stale_reports_and_join_mutation() {
+        let p = super::precision58_tests::program_with_mov(true);
+        let a = prepare_spirv(&p, &Default::default()).unwrap();
+        assert_eq!(a.exact_joined.len(), 1);
+        let mut b = a.clone();
+        b.exact_joined[0].bits ^= 1;
+        assert!(b.validate_payload(b.words()).unwrap_err().contains("Stale"));
+        let mut b = a.clone();
+        b.emitted.arithmetic[0].arguments[0].1 ^= 1;
+        assert!(b.validate_payload(b.words()).unwrap_err().contains("Stale"));
+        let mut b = a.clone();
+        b.import_report.revision += 1;
+        assert!(b.validate_payload(b.words()).unwrap_err().contains("Stale"));
+    }
+}
+
+#[cfg(test)]
+mod precision71_tests {
+    use super::*;
+    #[test]
+    fn precision71_private_payload_report_control_consumer_mutations() {
+        let p = super::precision58_tests::program_exp71();
+        let a = prepare_spirv(&p, &Default::default()).unwrap();
+        assert_eq!(a.unary.len(), 1);
+        assert_eq!(a.consumers.len(), 1);
+        for mutation in 0..8 {
+            let mut b = a.clone();
+            match mutation {
+                0 => b.unary[0].set_id ^= 1,
+                1 => b.consumers[0].operand_id ^= 1,
+                2 => b.emitted.exp2[0].arguments[0].1 ^= 1,
+                3 => b.emitted.exp2[0].control = None,
+                4 => {
+                    if let naga::correspondence::ImportedExp2::Direct { instruction, .. } =
+                        &mut b.import_report.exp2[0]
+                    {
+                        *instruction = 28
+                    }
+                }
+                5 => b.import_report.revision = 1,
+                6 => b.unary[0].control = None,
+                _ => b.qualification.first_target = "unqualified",
+            };
+            assert!(b.validate_payload(b.words()).is_err());
+        }
+        let source = reference(
+            &a.receipt()
+                .bindings()
+                .iter()
+                .find(|b| b.role == iridia::precision::ProducerRole::Exp2Scalar)
+                .unwrap()
+                .producer,
+        );
+        for mutation in 0..5 {
+            let mut e = a.emitted.clone();
+            let mut i = a.import_report.clone();
+            match mutation {
+                0 => e.exp2[0].arguments[0].1 ^= 1,
+                1 => e.exp2[0].set_id ^= 1,
+                2 => e.exp2[0].control = None,
+                3 => i.exp2.clear(),
+                _ => i.exp2.push(i.exp2[0].clone()),
+            };
+            assert!(crate::unary_carrier::join_one(source, &a.imported, &e, &i).is_err());
+        }
+    }
+}

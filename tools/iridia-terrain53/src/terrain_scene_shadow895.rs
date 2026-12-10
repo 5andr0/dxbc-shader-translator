@@ -295,3 +295,30 @@ pub fn prepare_shadow_pixel_from_sources(s: &Sources) -> Result<PreparedPixel, S
     })
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn root() -> std::path::PathBuf {
+        std::env::var_os("D2R_TERRAIN53_ROOT").expect("private original sources").into()
+    }
+    #[test]
+    #[ignore = "actual original Terrain sources and the authentic Source40 witness"]
+    fn shadow_variant_keeps_exactly_the_50_t39_samples_physical() {
+        let s = Sources::load(|p| Ok(fs::read(root().join("artifacts/synchronous-water/native08/source").join(p))?)).unwrap();
+        let w = load_manifest(&s, Path::new(&std::env::var_os("D2R_TERRAIN53_SCENE").expect("authentic source40 inputs"))).unwrap();
+        let parent = prepare_pixel(&s, &w).unwrap();
+        let p = prepare_shadow_pixel(&s, &w).unwrap();
+        assert_eq!(p.projection["physical_t39_samples"], 50);
+        assert_eq!(p.projection["sites"].as_array().unwrap().len(), 21);
+        assert!(p.projection["remaining_iridia_notes"].as_array().unwrap().is_empty());
+        assert!(p.wgsl.contains("texture_depth_2d_array") && p.wgsl.contains("sampler_comparison"));
+        assert!(p.wgsl.contains("textureSampleCompareLevel"));
+        assert_ne!(p.wgsl_sha256, parent.wgsl_sha256);
+        assert_ne!(p.preparation_key, parent.preparation_key);
+        let out = std::env::var_os("D2R_SHADOW895_OUT");
+        if let Some(o) = out {
+            fs::write(Path::new(&o).join("terrain_shadow895.wgsl"), &p.wgsl).unwrap();
+            fs::write(Path::new(&o).join("terrain_shadow895_bindings.json"), serde_json::to_vec_pretty(&p.bindings).unwrap()).unwrap();
+        }
+    }
+}

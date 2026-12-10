@@ -15,8 +15,11 @@ pub use cache::{
     store_cache,
 };
 pub mod caller_projection;
-/// The background guard types have no values in this program, so every
+#[cfg(feature = "retained-background438")]
+pub mod background_guard438;
+/// Without `retained-background438` the background guard types have no values, so every
 /// background branch of the shared preparation code is unreachable.
+#[cfg(not(feature = "retained-background438"))]
 mod background_guard438 {
     use crate::{Result, SourceShader};
     pub enum BackgroundGuardCapability438 {}
@@ -50,6 +53,8 @@ mod spirv_interface883;
 pub use graphics::{
     GRAPHICS_SCHEMA, PreparedGraphics, prepare_graphics_pair, projected_caller_contract,
 };
+#[cfg(feature = "retained-background438")]
+pub use graphics::{audit_background_projection438, prepare_background_graphics438};
 mod compute;
 pub use compute::{COMPUTE_REVISION, prepare_compute};
 
@@ -207,7 +212,13 @@ fn apply_sampling(program: &mut iridia::Program) -> Result<serde_json::Value> {
 }
 
 mod raw_carrier582;
+#[cfg(test)]
+mod raw582_tests;
+#[cfg(test)]
+mod popcorn1136_tests;
 mod bit_carrier575;
+#[cfg(test)]
+mod bits575_tests;
 mod selection584;
 pub mod precision_carrier;
 
@@ -221,15 +232,61 @@ pub mod frac_carrier865d;
 pub mod max_carrier865e;
 pub mod tolerance_carrier865c;
 pub mod sat_carrier865d;
+#[cfg(test)]
+mod r3r4_865d_tests;
+#[cfg(test)]
+mod tolerance865c_tests;
+#[cfg(test)]
+mod max865e_tests;
+#[cfg(test)]
+mod max865e_warp_table;
+#[cfg(test)]
+mod r2_865c_tests;
+#[cfg(test)]
+mod frac865d_tests;
+#[cfg(test)]
+mod frac865d_warp_table;
+#[cfg(test)]
+mod compare865_tests;
+#[cfg(test)]
+mod movc865b_tests;
+#[cfg(test)]
+mod copy865c_tests;
 pub mod modifier_carrier849b;
+#[cfg(test)]
+mod modifier849b_tests;
+#[cfg(test)]
+mod exact849c_tests;
+#[cfg(test)]
+mod round_ni849_tests;
 
 pub mod payload104;
+#[cfg(test)]
+mod transport119_tests;
+#[cfg(test)]
+mod topology881_tests;
+#[cfg(test)]
+mod interface_layout881_tests;
+#[cfg(test)]
+mod spirv_profile894_tests;
+#[cfg(test)]
+mod fragment_storage894_tests;
+#[cfg(test)]
+mod wrist909_tests;
+#[cfg(test)]
+mod diabfire1121_tests;
+#[cfg(test)]
+mod hair1121_tests;
 
 pub use compute::prepare_controlled_compute104;
 
 pub use graphics::prepare_controlled_graphics104;
 
 pub mod authored122;
+#[cfg(test)]
+mod declarations122_tests;
+
+#[cfg(test)] mod diagnostic584;
 
 pub use graphics::prepare_standard_graphics668;
 pub use graphics::prepare_standard_map_graphics1129;
@@ -240,3 +297,7 @@ pub use graphics::prepare_foliage_graphics883;
 
 #[path="../../d2r-shader/src/authored_idle830/domain.rs"]pub mod receiver_domain830;
 pub mod authored_light830;
+#[cfg(any(feature = "retained-background438", feature = "retained-standard668"))]
+mod private_pins;
+#[cfg(any(feature = "retained-background438", feature = "retained-standard668"))]
+pub use private_pins::PRIVATE_PINS_ENV;

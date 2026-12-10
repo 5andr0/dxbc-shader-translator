@@ -22,13 +22,57 @@ pub fn descriptor_remap_revision(profile: &OriginalProfile) -> &'static str {
         "vkd3d2.1-stage-set-cbv0-srv32-sampler64-uav96-v1"
     }
 }
+/// Remap revisions of the profiles that only the in-process build registers.
+#[cfg(feature = "in-process")]
+fn in_process_remap_revision(profile: &OriginalProfile) -> Option<&'static str> {
+    Some(if crate::terrain_fixture::is_profile(profile) || crate::terrain_scene40::is_profile(profile) {
+        crate::terrain::REMAP_REVISION
+    } else if crate::standard_rock_unit::is_profile(profile) {
+        crate::standard_rock_unit::REMAP_REVISION
+    } else if crate::standard_rock::is_standard_rock(profile) {
+        crate::standard_rock::REMAP_REVISION
+    } else if crate::water_waves26::is_profile(profile) {
+        crate::water_waves26::REMAP_REVISION
+    } else if crate::water_mixed::is_profile(profile) {
+        crate::water_mixed::REMAP_REVISION
+    } else if crate::water::is_water(profile) {
+        crate::water::REMAP_REVISION
+    } else if crate::actor::is_actor(profile) {
+        "vkd3d2.1-stage-set-actor-cbv0-srv32-sampler128-uav160-v1"
+    } else {
+        return None;
+    })
+}
+#[cfg(not(feature = "in-process"))]
 fn in_process_remap_revision(_: &OriginalProfile) -> Option<&'static str> {
     None
 }
+/// Profiles that only the in-process build registers and that use the actor descriptor layout.
+#[cfg(feature = "in-process")]
+fn in_process_actor_layout(profile: &OriginalProfile) -> bool {
+    crate::terrain_scene40::is_profile(profile)
+        || crate::terrain_fixture::is_profile(profile)
+        || crate::standard_rock_unit::is_profile(profile)
+        || crate::standard_rock::is_standard_rock(profile)
+        || crate::actor::is_actor(profile)
+        || crate::water_mixed::is_profile(profile)
+        || crate::water::is_water(profile)
+        || crate::water_waves26::is_profile(profile)
+}
+#[cfg(not(feature = "in-process"))]
 fn in_process_actor_layout(_: &OriginalProfile) -> bool {
     false
 }
 pub const COMPUTE_REMAP_REVISION: &str = "vkd3d2.1-compute-set2-cbv0-srv32-sampler64-uav96-v1";
+#[cfg(feature = "in-process")]
+fn validate_known_compute_profile(p: &OriginalComputeProfile) -> Result<(), ShaderError> {
+    if crate::display::validate_compute_profile(p).is_ok() {
+        Ok(())
+    } else {
+        crate::fluid::validate_profile(p)
+    }
+}
+#[cfg(not(feature = "in-process"))]
 fn validate_known_compute_profile(_: &OriginalComputeProfile) -> Result<(), ShaderError> {
     Err(ShaderError::Unsupported("compute profiles are registered only in the in-process build".into()))
 }
@@ -605,6 +649,21 @@ impl CompilerModule {
             metadata,
             messages,
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn public_c_abi_sizes_64() {
+        assert_eq!(std::mem::size_of::<usize>(), 8);
+        assert_eq!(std::mem::size_of::<Code>(), 16);
+        assert_eq!(std::mem::size_of::<CompileInfo>(), 64);
+        assert_eq!(std::mem::size_of::<ScanInfo>(), 32);
+        assert_eq!(std::mem::size_of::<Descriptor>(), 28);
+        assert_eq!(std::mem::size_of::<Binding>(), 32);
+        assert_eq!(std::mem::size_of::<InterfaceInfo>(), 80);
     }
 }
 
