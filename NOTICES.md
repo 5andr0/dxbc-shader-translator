@@ -1,30 +1,26 @@
 # Notices
 
-## Scope of the MIT licence
+## Scope of the licences
 
-The MIT licence in `LICENSE-MIT` applies to this project's original source code. It does not apply to
-imported Diablo II: Resurrected content or proprietary dependencies.
+`d2r-shader-translator.exe` as a whole is licensed under the GNU General Public License, version 3 or (at your option)
+any later version (`LICENSE`), because it links GPL-3.0-or-later crates (iridia, iridia-dxbc, iridia-ir and the
+`Kalmarv/dx` and primase crates they use). `crates/d2r-shader-iridia` and `tools/iridia-terrain53` are
+GPL-3.0-or-later. The MIT licence in `LICENSE-MIT` applies to `crates/d2r-shader`, `crates/d2r-shader-client` and the
+project's code in `crates/d2r-shader-translator` (README "Licence"). Neither licence applies to Diablo II: Resurrected
+content or to any other proprietary material; this repository contains none.
 
-## Patched crates
+## Forked crates
 
-Five crates of the build are official crates.io releases with edits applied. `patches/dependencies.json` pins, for each
-of them, the official archive URL, the archive SHA-256, the complete original file map, the complete patched file map and
-the SHA-256 of the edit file. `patches/patched_crates.py` rebuilds the patched crates from the archives and the edit
-files and checks every file against those pins. No patched source tree is stored in this repository.
+Six crates of the build come from public forks instead of crates.io (`[patch.crates-io]` in `Cargo.toml`); the iridia
+fork commit also provides their unchanged dependencies iridia-interface and iridia-passes. Each fork keeps its upstream
+history and licence files; the edits are commits on the fork's `d2r` branch. `Cargo.toml` pins the exact commit and
+`Cargo.lock` records it, so the source of every build is fixed.
 
-| Package | Version | Declared licence | Official archive SHA-256 | Edit file |
+| Crates | Version | Declared licence | Fork, branch, commit | Upstream |
 | --- | --- | --- | --- | --- |
-| iridia | 0.5.0 | GPL-3.0-or-later | `57705f4c0ace24dd5236014c8506f368e9784275cad83596368a40138bed28f8` | `iridia-0.5.0.edits.json` |
-| iridia-dxbc | 0.5.0 | GPL-3.0-or-later | `43f5fdb162bf0867c740575ba085deed773bb54f2484fabeac64d97e971235b2` | `iridia-dxbc-0.5.0.edits.json` |
-| iridia-ir | 0.5.0 | GPL-3.0-or-later | `637a77a4aa95fd797f6e80ca015e973feec7a7f0d2d6a97d0e10117f170dab14` | `iridia-ir-0.5.0.edits.json` |
-| naga | 30.0.1 | MIT OR Apache-2.0 | `a616d2fb8c89516ac2723a581f69d6c18576046bed761bd6b305e5618e6ae130` | `naga-30.0.1.edits.json` |
-| primase-naga | 30.0.1 | MIT OR Apache-2.0 | `64db6f77483f8d3fb74c4a7b8925b87e05b8a0a603ff4439500ec6393083d8bd` | `primase-naga-30.0.1.edits.json` |
-
-The licence and notice files shipped in these archives stay unchanged in the patched crates (pinned in
-`retained_license_notice_files`). The three iridia archives declare GPL-3.0-or-later in their package metadata and
-contain no separate licence file; the GPL text is in `LICENSE` and `licences/standard-licences/GPL-3.0.txt`. naga and
-primase-naga keep their MIT and Apache-2.0 notice files. Package metadata is unchanged except where an edit file
-changes it.
+| iridia, iridia-dxbc, iridia-ir | 0.5.0 | GPL-3.0-or-later | https://github.com/5andr0/iridia `d2r` `703d49f9da1f276868b06e67c7e7ffc4c1ecaabd` | https://github.com/Kalmarv/iridia (release 0.5.0) |
+| naga, naga-types | 30.0.1 | MIT OR Apache-2.0 | https://github.com/5andr0/wgpu `d2r` `bb54fda505441740030b93bd6807cfebb1438bcd` | https://github.com/gfx-rs/wgpu (naga 30.0.1) |
+| primase-naga | 30.0.1 | MIT OR Apache-2.0 | https://github.com/5andr0/primase-naga `d2r` `daf648d48c185bffee2b619637166009022630a2` | https://github.com/Kalmarv/primase-naga (30.0.1) |
 
 What the edits add, in short:
 
@@ -32,6 +28,21 @@ What the edits add, in short:
   `movc`, `frc`, `max`, `add_sat`, and a tolerance class for `sincos`, `rsq` and `div`, each checked against its
   documented D3D semantics), vertex interface layout fixes, and test-manifest entries for the upstream tests;
 - iridia-dxbc: lift rules for the same instructions and for the D3D NaN tests `eq x, x` / `ne x, x`;
-- iridia-ir: a varying-interface flag that lets a provably unused generic vertex input be left out of the entry interface;
+- iridia-ir: a varying-interface flag that lets a provably unused generic vertex input be left out of the entry
+  interface;
 - naga and primase-naga: correspondence reports for the SPIR-V front and back ends and the compaction pass, an
   arithmetic-control intermediate form with its validation, and the precise-arithmetic controls in the SPIR-V writer.
+
+The forks' own `LICENSE` files and the upstream notices stay unchanged.
+
+## structured-zstd and ruzstd
+
+`crates/d2r-shader-client` calls structured-zstd 0.4.4 (https://github.com/structured-world/structured-zstd) for
+Zstandard, licensed under the Apache License, Version 2.0. structured-zstd started from the code base of ruzstd; its
+MIT notice is reproduced in `STRUCTURED-ZSTD-NOTICE`.
+
+## Third-party crates
+
+`licences/rust-crates.txt` lists every crate linked into `d2r-shader-translator.exe` with its declared licence and
+source; `licences/rust-crate-licenses.txt` holds the licence texts the crates ship, and `licences/standard-licences/`
+the standard texts of crates that ship none.
