@@ -83,22 +83,149 @@ impl SourceShader {
 pub fn extract_original(identity: &SourceIdentity, read: impl FnOnce(&str)->Result<Vec<u8>>) -> Result<SourceShader> {
     identity.validate()?;
     let resource=read(&identity.path)?;
-    if resource.len() as u64!=identity.resource_bytes || sha256(&resource)!=identity.resource_sha256 {
-        if let Some(c)=tolerant_dxbc(&identity.path,&resource,identity.offset as usize,identity.byte_count as usize,&identity.dxbc_sha256) {
+    extract_checked(identity, &resource, || sha256(&resource))
+}
+
+/// The checks of [`extract_original`] over resource bytes already in memory. `resource_sha256` is
+/// asked only when the extent matches and returns the SHA-256 of exactly `resource`; the identity is
+/// validated by the caller.
+fn extract_checked(identity: &SourceIdentity, resource: &[u8], resource_sha256: impl FnOnce()->String) -> Result<SourceShader> {
+    let sha=(resource.len() as u64==identity.resource_bytes).then(resource_sha256);
+    if sha.as_deref()!=Some(identity.resource_sha256.as_str()) {
+        if let Some(c)=tolerant_dxbc(&identity.path,resource,identity.offset as usize,identity.byte_count as usize,&identity.dxbc_sha256) {
             // The identity describes the installed bytes (another D2R build), so every later
             // provenance check compares against what is actually lifted.
             let offset=c.as_ptr() as usize-resource.as_ptr() as usize;
-            let actual=SourceIdentity { resource_sha256:sha256(&resource), resource_bytes:resource.len() as u64, offset:offset as u64, byte_count:c.len() as u64, dxbc_sha256:sha256(c), ..identity.clone() };
+            let resource_sha256=sha.unwrap_or_else(|| sha256(resource));
+            let actual=SourceIdentity { resource_sha256, resource_bytes:resource.len() as u64, offset:offset as u64, byte_count:c.len() as u64, dxbc_sha256:sha256(c), ..identity.clone() };
             return Ok(SourceShader { identity:actual, bytes:Arc::from(c) });
         }
         return Err(Error::Identity("full original resource extent/hash".into()));
     }
     let end=identity.offset.checked_add(identity.byte_count).ok_or_else(||Error::Invalid("slice overflow".into()))?;
     let slice=resource.get(identity.offset as usize..end as usize).ok_or_else(||Error::Invalid("slice extent".into()))?;
-    if slice.get(..4)!=Some(b"DXBC") || sha256(slice)!=identity.dxbc_sha256 {
+    if slice.get(..4)!=Some(b"DXBC") || span_sha256(&identity.resource_sha256, identity.offset, slice)!=identity.dxbc_sha256 {
         return Err(Error::Identity("original complete-container slice/hash".into()));
     }
     Ok(SourceShader { identity:identity.clone(), bytes:Arc::from(slice) })
+}
+
+// ---------------------------------------------------------------------------------------------
+// deps-opus 1209 loadhash (user decision 2026-12-09: no large-data hashing on load). A shader
+// source used to hash its container twice per extract (the caller built the identity with
+// [`sha256`], then [`extract_original`] hashed a copy of the same bytes again), about 25 extracts
+// of multi-MB containers per world join. The helpers below compute the same SHA-256 values at most
+// once: per live shared container allocation, and per (container SHA-256, offset, length) slice.
+// The values are unchanged (they key the pair, actor and translator caches); only repeats are gone.
+
+/// One resource digest remembered for a live shared allocation. While the `Weak` is held the
+/// allocation cannot be freed or reused and an `Arc<[u8]>` with a weak reference cannot be
+/// mutated (`Arc::get_mut` refuses), so a slice with this exact address and length is these bytes.
+struct SharedDigest1209 { at: usize, len: usize, live: std::sync::Weak<[u8]>, sha256: String }
+static SHARED_DIGESTS1209: std::sync::Mutex<Vec<SharedDigest1209>> = std::sync::Mutex::new(Vec::new());
+/// Slice digests by (resource SHA-256, offset, length): a pure function of the resource content.
+static SPAN_DIGESTS1209: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<(String, u64, u64), String>>> =
+    std::sync::LazyLock::new(Default::default);
+const SPAN_DIGESTS_MAX1209: usize = 4096;
+
+fn shared_digests1209() -> std::sync::MutexGuard<'static, Vec<SharedDigest1209>> {
+    let mut g = SHARED_DIGESTS1209.lock().unwrap_or_else(|p| p.into_inner());
+    // A dead entry would keep its allocation reserved; drop it on every use.
+    g.retain(|e| e.live.strong_count() > 0);
+    g
+}
+fn remembered1209(bytes: &[u8]) -> Option<String> {
+    let (at, len) = (bytes.as_ptr() as usize, bytes.len());
+    shared_digests1209().iter().find(|e| e.at == at && e.len == len).map(|e| e.sha256.clone())
+}
+fn remember1209(bytes: &Arc<[u8]>, sha256: &str) {
+    let (at, len) = (bytes.as_ptr() as usize, bytes.len());
+    let mut g = shared_digests1209();
+    if !g.iter().any(|e| e.at == at && e.len == len) {
+        g.push(SharedDigest1209 { at, len, live: Arc::downgrade(bytes), sha256: sha256.to_owned() });
+    }
+}
+
+/// [`sha256`] of a shared immutable buffer, computed once while the allocation lives (every clone
+/// of the `Arc` and every later call with the same allocation reuse it). Same value as [`sha256`].
+pub fn sha256_shared(bytes: &Arc<[u8]>) -> String {
+    if let Some(s) = remembered1209(bytes) {
+        return s;
+    }
+    let s = sha256(bytes);
+    remember1209(bytes, &s);
+    s
+}
+/// [`sha256`] of `bytes`; reuses the value of [`sha256_shared`] when `bytes` is exactly a live
+/// shared allocation hashed before, else hashes (nothing is remembered: a plain slice may be freed
+/// and its memory reused). Same value as [`sha256`].
+pub fn sha256_memo(bytes: &[u8]) -> String {
+    remembered1209(bytes).unwrap_or_else(|| sha256(bytes))
+}
+/// Seeds [`sha256_shared`] with a SHA-256 the caller already holds for exactly these bytes (for
+/// example `d2r_assets::source::AssetBytes::sha256`, memoised per read handle). Debug builds check it.
+pub fn remember_sha256_shared(bytes: &Arc<[u8]>, digest: [u8; 32]) {
+    let s: String = digest.iter().map(|b| format!("{b:02x}")).collect();
+    debug_assert_eq!(s, sha256(bytes), "remember_sha256_shared: digest of other bytes");
+    remember1209(bytes, &s);
+}
+/// The DXBC slice digest of `resource[offset..offset + slice.len()]` given the SHA-256 of the whole
+/// resource; computed once per (resource, offset, length). Same value as `sha256(slice)`.
+fn span_sha256(resource_sha256: &str, offset: u64, slice: &[u8]) -> String {
+    let key = (resource_sha256.to_owned(), offset, slice.len() as u64);
+    if let Some(s) = SPAN_DIGESTS1209.lock().unwrap_or_else(|p| p.into_inner()).get(&key) {
+        return s.clone();
+    }
+    let s = sha256(slice);
+    let mut m = SPAN_DIGESTS1209.lock().unwrap_or_else(|p| p.into_inner());
+    if m.len() >= SPAN_DIGESTS_MAX1209 {
+        m.clear();
+    }
+    m.insert(key, s.clone());
+    s
+}
+
+/// [`extract_original`] over an already-read shared container: no copy of the container (only the
+/// slice is copied) and the resource digest from [`sha256_shared`]. Same result and errors as
+/// `extract_original(identity, |_| Ok(resource.to_vec()))`.
+pub fn extract_original_shared(identity: &SourceIdentity, resource: &Arc<[u8]>) -> Result<SourceShader> {
+    identity.validate()?;
+    extract_checked(identity, resource, || sha256_shared(resource))
+}
+/// [`extract_original`] over resource bytes in memory whose SHA-256 the caller already computed
+/// (`resource_sha256` must be [`sha256`] of exactly `resource`). Same result and errors as
+/// `extract_original(identity, |_| Ok(resource.to_vec()))`, without hashing the resource again.
+pub fn extract_original_from(identity: &SourceIdentity, resource: &[u8], resource_sha256: &str) -> Result<SourceShader> {
+    identity.validate()?;
+    extract_checked(identity, resource, || resource_sha256.to_owned())
+}
+/// The source of `container[offset..offset + byte_count]` with its identity derived from the bytes:
+/// `resource_sha256` (the caller's [`sha256`] / [`sha256_shared`] / [`sha256_memo`] of exactly
+/// `container`), the container length, the span and the slice digest. Same identity and bytes as
+/// building `SourceIdentity { dxbc_sha256: sha256(slice), .. }` and calling [`extract_original`]
+/// over a copy of the container, with each digest computed at most once.
+pub fn extract_span(path: impl Into<String>, container: &[u8], resource_sha256: String, offset: usize, byte_count: usize, stage: Stage) -> Result<SourceShader> {
+    let slice = offset.checked_add(byte_count).and_then(|end| container.get(offset..end));
+    let Some(slice) = slice else {
+        // The extent error the old path reported (identity validation runs first there).
+        let id = SourceIdentity { path: path.into(), resource_sha256, resource_bytes: container.len() as u64, offset: offset as u64, byte_count: byte_count as u64, dxbc_sha256: "0".repeat(64), stage };
+        id.validate()?;
+        return Err(Error::Invalid("slice extent".into()));
+    };
+    let identity = SourceIdentity {
+        path: path.into(),
+        dxbc_sha256: span_sha256(&resource_sha256, offset as u64, slice),
+        resource_sha256,
+        resource_bytes: container.len() as u64,
+        offset: offset as u64,
+        byte_count: byte_count as u64,
+        stage,
+    };
+    identity.validate()?;
+    if slice.get(..4) != Some(b"DXBC") {
+        return Err(Error::Identity("original complete-container slice/hash".into()));
+    }
+    Ok(SourceShader { identity, bytes: Arc::from(slice) })
 }
 
 impl SourceShader {
@@ -110,5 +237,114 @@ impl SourceShader {
             return Err(Error::Identity("original complete-container slice/hash".into()));
         }
         Ok(Self { identity, bytes })
+    }
+}
+
+/// deps-opus 1209 loadhash: the memoised helpers give the identities and bytes of the former path
+/// (identity built with `sha256`, then `extract_original` over a copy of the container).
+#[cfg(test)]
+mod memo_tests1209 {
+    use super::*;
+
+    const PATH: &str = "data/hd/shaders/fixture_memo1209.bin";
+    /// A 1 MiB container with a DXBC-tagged span at `OFFSET..OFFSET + LEN`.
+    const OFFSET: usize = 4100;
+    const LEN: usize = 70_000;
+    fn container(seed: u8) -> Vec<u8> {
+        let mut c: Vec<u8> = (0..1usize << 20).map(|i| (i as u8).wrapping_mul(31).wrapping_add(seed)).collect();
+        c[OFFSET..OFFSET + 4].copy_from_slice(b"DXBC");
+        c
+    }
+    fn old_identity(c: &[u8], stage: Stage) -> SourceIdentity {
+        SourceIdentity { path: PATH.into(), resource_sha256: sha256(c), resource_bytes: c.len() as u64, offset: OFFSET as u64, byte_count: LEN as u64, dxbc_sha256: sha256(&c[OFFSET..OFFSET + LEN]), stage }
+    }
+    fn old_path(c: &[u8], stage: Stage) -> SourceShader {
+        let id = old_identity(c, stage);
+        let copy = c.to_vec();
+        extract_original(&id, move |_| Ok(copy)).unwrap()
+    }
+    fn same(a: &SourceShader, b: &SourceShader) {
+        assert_eq!(a.identity(), b.identity());
+        assert_eq!(a.bytes(), b.bytes());
+    }
+    fn tolerant() -> bool {
+        std::env::var_os("D2R_VERSION_TOLERANT").is_some_and(|v| !v.is_empty() && v != "0")
+    }
+
+    #[test]
+    fn memoised_paths_give_the_former_identity1209() {
+        let c = container(7);
+        let shared: Arc<[u8]> = Arc::from(c.clone());
+        for stage in [Stage::Vertex, Stage::Fragment, Stage::Compute] {
+            let old = old_path(&c, stage);
+            let id = old_identity(&c, stage);
+            for _ in 0..3 {
+                same(&old, &extract_span(PATH, &c, sha256_memo(&c), OFFSET, LEN, stage).unwrap());
+                same(&old, &extract_span(PATH, &shared, sha256_shared(&shared), OFFSET, LEN, stage).unwrap());
+                same(&old, &extract_span(PATH, &shared, sha256_memo(&shared), OFFSET, LEN, stage).unwrap());
+                same(&old, &extract_original_shared(&id, &shared).unwrap());
+                same(&old, &extract_original_from(&id, &c, &sha256(&c)).unwrap());
+                same(&old, &extract_original(&id, |_| Ok(c.clone())).unwrap());
+                same(&old, &SourceShader::from_authenticated_slice(old.identity().clone(), old.shared_bytes()).unwrap());
+            }
+        }
+        // The shared digest is remembered for that allocation only (a plain copy is hashed).
+        assert_eq!(sha256_shared(&shared), sha256(&c));
+        assert_eq!(remembered1209(&shared).as_deref(), Some(sha256(&c).as_str()));
+        assert_eq!(remembered1209(&c), None);
+        assert_eq!(sha256_memo(&c), sha256(&c));
+        // A sub-slice at the same address is another extent, not the remembered buffer.
+        assert_eq!(remembered1209(&shared[..1000]), None);
+    }
+
+    #[test]
+    fn memoised_paths_refuse_like_the_former_path1209() {
+        if tolerant() {
+            eprintln!("D2R_VERSION_TOLERANT set: refusal comparison skipped");
+            return;
+        }
+        let c = container(9);
+        let shared: Arc<[u8]> = Arc::from(c.clone());
+        let mut wrong_slice = old_identity(&c, Stage::Vertex);
+        wrong_slice.dxbc_sha256 = "a".repeat(64);
+        let mut wrong_resource = old_identity(&c, Stage::Vertex);
+        wrong_resource.resource_sha256 = "b".repeat(64);
+        let mut wrong_extent = old_identity(&c, Stage::Vertex);
+        wrong_extent.resource_bytes += 1;
+        for id in [&wrong_slice, &wrong_resource, &wrong_extent] {
+            let old = extract_original(id, |_| Ok(c.clone())).unwrap_err();
+            assert_eq!(extract_original_shared(id, &shared).unwrap_err(), old);
+            assert_eq!(extract_original_from(id, &c, &sha256(&c)).unwrap_err(), old);
+        }
+        // A span that is not a complete DXBC container: the former path's refusal.
+        let id = SourceIdentity { offset: OFFSET as u64 + 1, dxbc_sha256: sha256(&c[OFFSET + 1..OFFSET + 1 + LEN]), ..old_identity(&c, Stage::Vertex) };
+        let old = extract_original(&id, |_| Ok(c.clone())).unwrap_err();
+        assert_eq!(extract_span(PATH, &c, sha256(&c), OFFSET + 1, LEN, Stage::Vertex).unwrap_err(), old);
+        // An extent past the container: the identity's extent refusal.
+        assert!(matches!(extract_span(PATH, &c, sha256(&c), c.len() - 10, LEN, Stage::Vertex).unwrap_err(), Error::Invalid(_)));
+        assert!(matches!(extract_span(PATH, &c, sha256(&c), usize::MAX, LEN, Stage::Vertex).unwrap_err(), Error::Invalid(_)));
+    }
+
+    #[test]
+    fn shared_digest_follows_the_allocation1209() {
+        let a = container(1);
+        let first: Arc<[u8]> = Arc::from(a.clone());
+        assert_eq!(sha256_shared(&first), sha256(&a));
+        let clone = Arc::clone(&first);
+        assert_eq!(sha256_memo(&clone), sha256(&a));
+        drop((first, clone));
+        // The dead entry is dropped on the next use; other bytes (possibly at the same address) get their own digest.
+        for seed in 2..6u8 {
+            let b = container(seed);
+            let next: Arc<[u8]> = Arc::from(b.clone());
+            assert_eq!(sha256_shared(&next), sha256(&b));
+            assert_eq!(sha256_memo(&next), sha256(&b));
+        }
+        assert!(shared_digests1209().iter().all(|e| e.live.strong_count() > 0));
+        // A seeded digest is used as given (debug builds check it).
+        let seeded: Arc<[u8]> = Arc::from(container(8));
+        let digest: [u8; 32] = Sha256::digest(&seeded).into();
+        remember_sha256_shared(&seeded, digest);
+        assert_eq!(remembered1209(&seeded), Some(sha256(&seeded)));
     }
 }

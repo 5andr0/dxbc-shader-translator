@@ -36,6 +36,22 @@ pub struct PreparedSpirv {
     wire: PreparedSpirvWire,
     imported: naga::Module,
 }
+
+/// deps-opus 1209 loadhash (user decision 2026-12-09: no large-data hashing on load): the parity
+/// check of [`PreparedSpirv::from_wire`] formats the re-imported module with `Debug` (several MB for
+/// a foliage stage) and hashes it, once per stage on every start, including every answer served
+/// from the translator result cache. It is not a cache key (`imported_debug_sha256` is computed by
+/// the translator and only compared here); it proves that this viewer's checked import (patched naga
+/// and [`restore_r2_dropped_integers`]) equals the translator's. That is a property of the two
+/// builds and of the import path, so it now runs on the first wire of each import path in a process
+/// (index 0: plain import, 1: with the R2 integer restore); a mismatch still refuses that wire, and a
+/// later wire of a path that passed is trusted. `D2R_PRECISE_IMPORT_CHECK1209=all` checks every wire
+/// (tracing).
+static IMPORT_PARITY1209: [std::sync::atomic::AtomicBool; 2] = [std::sync::atomic::AtomicBool::new(false), std::sync::atomic::AtomicBool::new(false)];
+fn import_check_all1209() -> bool {
+    static ALL: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ALL.get_or_init(|| std::env::var("D2R_PRECISE_IMPORT_CHECK1209").is_ok_and(|v| v.trim() == "all"))
+}
 impl PreparedSpirv {
     pub fn from_wire(wire: PreparedSpirvWire) -> crate::Result<Self> {
         let options = naga::front::spv::Options { adjust_coordinate_space: false, strict_capabilities: true, block_ctx_dump_prefix: None };
@@ -45,8 +61,13 @@ impl PreparedSpirv {
         if let Some(dropped) = &wire.r2_dropped_integer_no_contraction {
             restore_r2_dropped_integers(&mut imported, &report, dropped).map_err(Error::Validation)?;
         }
-        if sha256(format!("{imported:?}").as_bytes()) != wire.imported_debug_sha256 {
-            return Err(Error::Io("PRETRANS1177 ERROR: precise module re-import differs from the translator's imported module".into()));
+        // deps-opus 1209 loadhash: see [`IMPORT_PARITY1209`].
+        let parity = &IMPORT_PARITY1209[usize::from(wire.r2_dropped_integer_no_contraction.is_some())];
+        if import_check_all1209() || !parity.load(std::sync::atomic::Ordering::Acquire) {
+            if sha256(format!("{imported:?}").as_bytes()) != wire.imported_debug_sha256 {
+                return Err(Error::Io("PRETRANS1177 ERROR: precise module re-import differs from the translator's imported module".into()));
+            }
+            parity.store(true, std::sync::atomic::Ordering::Release);
         }
         Ok(Self { wire, imported })
     }
@@ -128,4 +149,50 @@ pub fn restore_r2_dropped_integers(
         .validate(imported)
         .map_err(|e| e.to_string())?;
     Ok(())
+}
+
+/// deps-opus 1209 loadhash: the re-import parity check runs on the first wire of an import path in
+/// a process and refuses a mismatch there; later wires of that path are trusted (unless `=all`).
+#[cfg(test)]
+mod import_parity_tests1209 {
+    use super::*;
+    use std::sync::atomic::Ordering::Acquire;
+
+    fn wire(imported_debug_sha256: String, words: Vec<u32>) -> PreparedSpirvWire {
+        PreparedSpirvWire {
+            words,
+            digest: "d".into(),
+            receipt: PrecisionReceipt { identity: "i".into(), records: vec![] },
+            r2_dropped_integer_no_contraction: None,
+            imported_debug_sha256,
+            validate_payload: Ok(()),
+            controlled: Err(Error::Invalid("test wire".into())),
+        }
+    }
+
+    #[test]
+    fn import_parity_once_per_path1209() {
+        let m = naga::front::wgsl::parse_str("@vertex fn main(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> { return vec4<f32>(f32(i), 0.0, 0.0, 1.0); }").unwrap();
+        let info = naga::valid::Validator::new(naga::valid::ValidationFlags::all(), naga::valid::Capabilities::all()).validate(&m).unwrap();
+        let words = naga::back::spv::write_vec(&m, &info, &Default::default(), None).unwrap();
+        let options = naga::front::spv::Options { adjust_coordinate_space: false, strict_capabilities: true, block_ctx_dump_prefix: None };
+        let (reimported, _) = naga::front::spv::Frontend::new(words.iter().copied(), &options).parse_with_report().unwrap();
+        // The translator's value: the same digest of the same checked import.
+        let good = sha256(format!("{reimported:?}").as_bytes());
+        let bad = "0".repeat(64);
+        if !IMPORT_PARITY1209[0].load(Acquire) {
+            assert!(PreparedSpirv::from_wire(wire(bad.clone(), words.clone())).is_err(), "the first wire of a path is checked");
+            assert!(!IMPORT_PARITY1209[0].load(Acquire), "a refused wire establishes no parity");
+        }
+        let p = PreparedSpirv::from_wire(wire(good, words.clone())).unwrap();
+        assert!(IMPORT_PARITY1209[0].load(Acquire));
+        let later = PreparedSpirv::from_wire(wire(bad, words.clone()));
+        if import_check_all1209() {
+            assert!(later.is_err(), "D2R_PRECISE_IMPORT_CHECK1209=all checks every wire");
+        } else {
+            let later = later.unwrap();
+            assert_eq!(format!("{:?}", later.imported_module()), format!("{:?}", p.imported_module()));
+            assert_eq!(later.words(), words.as_slice());
+        }
+    }
 }
