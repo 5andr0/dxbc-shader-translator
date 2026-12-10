@@ -1231,7 +1231,7 @@ mod precision64_tests {
 mod precision71_tests {
     use super::*;
     #[test]
-    fn precision71_private_payload_report_control_consumer_mutations() {
+    fn precision71_payload_report_control_consumer_mutations() {
         let p = super::precision58_tests::program_exp71();
         let a = prepare_spirv(&p, &Default::default()).unwrap();
         assert_eq!(a.unary.len(), 1);
