@@ -456,6 +456,7 @@ pub fn parse_cache_id(stdout: &str) -> std::result::Result<String, String> {
 /// environment; see the translator's `transid1177.rs`). No fallback: a failure is an error.
 pub fn ask_cache_id(exe: &Path) -> std::result::Result<String, String> {
     let call = "cache-id (the translator's cache folder)";
+    output_not_inherited1210();
     let out = std::process::Command::new(exe)
         .arg("cache-id")
         .stdin(std::process::Stdio::null())
@@ -1365,6 +1366,7 @@ pub fn background_requests() -> bool {
 /// The command of one translator request process, at below-normal priority when the calling
 /// thread made its requests background work ([`set_background_requests`]).
 fn request_command(exe: &Path) -> std::process::Command {
+    output_not_inherited1210();
     let mut cmd = std::process::Command::new(exe);
     if background_requests() {
         below_normal(&mut cmd);
@@ -1414,6 +1416,68 @@ fn below_normal(cmd: &mut std::process::Command) {
     }
     #[cfg(not(windows))]
     let _ = cmd;
+}
+
+/// Makes this process's standard handles non-inheritable (Windows), once, before it starts a translator process.
+/// A launcher that reads this process's output through pipes hands them over as inheritable handles, and every
+/// process this one starts (std starts them with handle inheritance) receives each inheritable handle of this
+/// process, whatever stdio it was given. A translator worker that outlived this process then held the launcher's
+/// pipes open, and the launcher waited for it. A child that should write to this process's output still does:
+/// `Stdio::inherit` hands it a duplicate made for that child.
+fn output_not_inherited1210() {
+    #[cfg(windows)]
+    {
+        static ONCE: std::sync::Once = std::sync::Once::new();
+        ONCE.call_once(|| {
+            #[link(name = "kernel32")]
+            unsafe extern "system" {
+                fn GetStdHandle(which: u32) -> *mut core::ffi::c_void;
+                fn SetHandleInformation(handle: *mut core::ffi::c_void, mask: u32, flags: u32) -> i32;
+            }
+            const HANDLE_FLAG_INHERIT: u32 = 0x0000_0001;
+            const STD_INPUT_HANDLE: u32 = -10i32 as u32;
+            const STD_OUTPUT_HANDLE: u32 = -11i32 as u32;
+            const STD_ERROR_HANDLE: u32 = -12i32 as u32;
+            for which in [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE] {
+                // SAFETY: GetStdHandle only reads the process parameters; a null or invalid result is skipped, and
+                // SetHandleInformation on a valid handle changes only its inheritance flag.
+                let handle = unsafe { GetStdHandle(which) };
+                if !handle.is_null() && handle as isize != -1 {
+                    unsafe { SetHandleInformation(handle, HANDLE_FLAG_INHERIT, 0) };
+                }
+            }
+        });
+    }
+}
+
+/// Starts a long-lived translator process (a serve worker, the warm-up) that holds no handle of this process's
+/// output: its standard error comes through a pipe of its own and is copied to this process's standard error
+/// ([`forward_stderr1210`]); `stdout` is piped for a serve worker (its answers) and null for the warm-up. So no
+/// launcher waits on a worker that outlives this process.
+fn spawn_worker1210(cmd: &mut std::process::Command, stdout: std::process::Stdio) -> std::io::Result<(std::process::Child, Option<std::thread::JoinHandle<()>>)> {
+    output_not_inherited1210();
+    let mut child = cmd.stdout(stdout).stderr(std::process::Stdio::piped()).spawn()?;
+    let forward = forward_stderr1210(&mut child);
+    Ok((child, forward))
+}
+
+/// Copies the child's standard error, line by line, to this process's standard error on a thread of its own, until
+/// the child closes it. Write errors are ignored (this process's own output may be gone).
+fn forward_stderr1210(child: &mut std::process::Child) -> Option<std::thread::JoinHandle<()>> {
+    let stderr = child.stderr.take()?;
+    std::thread::Builder::new()
+        .name("translator-stderr1210".into())
+        .stack_size(64 * 1024)
+        .spawn(move || {
+            use std::io::{BufRead, Write};
+            let mut reader = std::io::BufReader::new(stderr);
+            let mut line = Vec::new();
+            while reader.read_until(b'\n', &mut line).is_ok_and(|n| n > 0) {
+                let _ = std::io::stderr().lock().write_all(&line);
+                line.clear();
+            }
+        })
+        .ok()
 }
 
 /// Background shader warm-up runs at `IDLE_PRIORITY_CLASS` (`0x0040`) so it never starves
@@ -1522,7 +1586,7 @@ mod serve1204 {
             super::own_class1204(&mut cmd);
         }
         let t = Instant::now();
-        let mut child = cmd.arg(super::SERVE_ARG).arg(root).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::inherit()).spawn().ok()?;
+        let (mut child, _) = super::spawn_worker1210(cmd.arg(super::SERVE_ARG).arg(root).stdin(Stdio::piped()), Stdio::piped()).ok()?;
         let start_ms = t.elapsed().as_secs_f64() * 1e3;
         match (child.stdin.take(), child.stdout.take()) {
             (Some(stdin), Some(stdout)) => Some(Worker { child, stdin, stdout: BufReader::new(stdout), idle_since: Instant::now(), served: 0, start_ms }),
@@ -1772,8 +1836,8 @@ pub fn start_warm() {
     // crash or a stop from the task manager alike) ends the warm-up.
     cmd.arg("warm").arg(&root).arg(WARM_PARENT_FLAG).stdin(std::process::Stdio::piped());
     warm_priority1204(&mut cmd);
-    match cmd.spawn() {
-        Ok(mut child) => {
+    match spawn_worker1210(&mut cmd, std::process::Stdio::null()) {
+        Ok((mut child, _)) => {
             eprintln!("PRETRANS1177 warm-up started: {} (pid {}), {logged} logged requests, translator t-{}", t.exe.display(), child.id(), &t.id[..16]);
             // Kept until this process ends (never written to).
             static PIPE: Mutex<Vec<std::process::ChildStdin>> = Mutex::new(Vec::new());
@@ -1858,8 +1922,8 @@ fn warm_program_now() {
     let mut cmd = std::process::Command::new(&t.exe);
     cmd.arg("warm").arg(&root).arg(WARM_PARENT_FLAG).env(WARM_LIST_ENV, &list).stdin(std::process::Stdio::piped());
     warm_priority1204(&mut cmd);
-    match cmd.spawn() {
-        Ok(mut child) => {
+    match spawn_worker1210(&mut cmd, std::process::Stdio::null()) {
+        Ok((mut child, _)) => {
             eprintln!("PRETRANS1177 warm-up started: {} (pid {}), {logged} requests of this program ({}), translator t-{}", t.exe.display(), child.id(), list.display(), &t.id[..16]);
             static PIPE: Mutex<Vec<std::process::ChildStdin>> = Mutex::new(Vec::new());
             if let (Some(pipe), Ok(mut held)) = (child.stdin.take(), PIPE.lock()) {
@@ -2442,5 +2506,62 @@ mod panic_guard_tests1209 {
         std::fs::write(compressed_result_path(&res), &z).unwrap();
         assert_eq!(read_result_bytes(&res).unwrap(), json, "checksum not consulted on load");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(all(test, windows))]
+mod worker_output1210 {
+    use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
+
+    const MODE: &str = "D2R_WORKER_OUTPUT1210_MIDDLE";
+    /// About seven seconds: the worker that outlives the middle process.
+    const WORKER: [&str; 3] = ["-n", "8", "127.0.0.1"];
+
+    /// The middle process (only with `MODE` set): starts a long-lived worker as the pool and the warm-up do
+    /// (`fixed`) or with plain inherited output (`inherit`, the control), then ends at once. In `fixed` mode a short
+    /// worker first writes a line to its standard error, which must reach this process's standard error.
+    #[test]
+    fn middle() {
+        let Some(mode) = std::env::var_os(MODE) else { return };
+        let mut ping = Command::new("ping");
+        ping.args(WORKER).stdin(Stdio::piped());
+        if mode == "fixed" {
+            let mut echo = Command::new(std::env::var_os("ComSpec").unwrap_or_else(|| "cmd.exe".into()));
+            echo.args(["/d", "/c", "echo forwarded1210 1>&2"]).stdin(Stdio::null());
+            let (mut child, forward) = super::spawn_worker1210(&mut echo, Stdio::null()).expect("start the echo worker");
+            child.wait().expect("echo worker exit");
+            forward.expect("forwarding thread").join().expect("forwarding thread end");
+            let (child, _) = super::spawn_worker1210(&mut ping, Stdio::null()).expect("start the worker");
+            std::mem::forget(child);
+        } else {
+            std::mem::forget(ping.spawn().expect("start the worker"));
+        }
+        std::process::exit(0);
+    }
+
+    /// Runs the middle process with piped output, as a launcher does, and returns how long the pipes stayed open
+    /// and the middle's standard error.
+    fn run_middle(mode: &str) -> (Duration, String) {
+        let t = Instant::now();
+        let out = Command::new(std::env::current_exe().expect("test exe"))
+            .args(["--exact", "rpc::worker_output1210::middle", "--nocapture", "--test-threads=1"])
+            .env(MODE, mode)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .output()
+            .expect("run the middle process");
+        assert!(out.status.success(), "middle {mode}: {:?}", out.status);
+        (t.elapsed(), String::from_utf8_lossy(&out.stderr).into_owned())
+    }
+
+    #[test]
+    fn launcher_pipes_close_when_the_client_ends() {
+        let (fixed, stderr) = run_middle("fixed");
+        let (inherit, _) = run_middle("inherit");
+        assert!(stderr.contains("forwarded1210"), "worker stderr not forwarded: {stderr}");
+        assert!(fixed < Duration::from_secs(4), "a worker held the pipes: {fixed:?}");
+        assert!(inherit >= Duration::from_secs(5), "the control did not hold the pipes ({inherit:?}): the test proves nothing");
     }
 }
