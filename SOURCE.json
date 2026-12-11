@@ -1,7 +1,7 @@
 {
  "schema": "dxbc-shader-translator-source/1",
  "about": "The package files of this repository are exported from the d2r-engine repository (private) at engine_revision: byte for byte, except each package Cargo.toml (licence line, empty default features). trees are the git tree ids of the package directories at that revision.",
- "engine_revision": "bb7e1c8a5fb87552be2e43e3a7c05dd447f736ab",
+ "engine_revision": "e3c20b5af1b59e1bd2700e22786015d446f8e5ca",
  "trees": {
   "crates/d2r-shader": "3908efc312e53d019aef0f069d14faf1aa000369",
   "crates/d2r-shader-client": "f04f4bebaf6c3cd9e59fa124cc2d7b57e535e0b0",
