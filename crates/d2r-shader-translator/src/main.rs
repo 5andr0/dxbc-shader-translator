@@ -99,6 +99,7 @@ enum Cap {
     MapVariant(g::caller_projection::map_variant_body1153::MapVariantBodyCapability1153),
     MapLava(g::caller_projection::map_lava1261::MapLavaCapability1261),
     MapRoofWeighted(g::caller_projection::map_roof_weighted1211::MapRoofWeightedCapability1211),
+    MapGlass(g::caller_projection::map_glass1211::MapGlassCapability1211),
 }
 impl Cap {
     fn caller(&self) -> Result<&g::caller_projection::CallerCapability, String> {
@@ -109,6 +110,7 @@ impl Cap {
             Cap::MapVariant(m) => Ok(m.projection()),
             Cap::MapLava(m) => Ok(m.projection()),
             Cap::MapRoofWeighted(m) => Ok(m.projection()),
+            Cap::MapGlass(m) => Ok(m.projection()),
             Cap::MapStandard(_) => Err(transport("the map Standard capability exposes no caller projection")),
         }
     }
@@ -166,6 +168,9 @@ fn build(ctx: &Ctx, r: &CapRecipe) -> Result<R<Cap>, String> {
         CapRecipe::MapRoofWeighted { vs, ps, null_images } => {
             cp::map_roof_weighted1211::MapRoofWeightedCapability1211::seal(&src!(vs), &src!(ps), null_images).map(Cap::MapRoofWeighted).map_err(gerr)
         }
+        CapRecipe::MapGlass { vs, ps, null_images } => {
+            cp::map_glass1211::MapGlassCapability1211::seal(&src!(vs), &src!(ps), null_images).map(Cap::MapGlass).map_err(gerr)
+        }
         CapRecipe::Projection { of } => return build(ctx, of),
     })
 }
@@ -185,6 +190,7 @@ fn seal_info(cap: &Cap) -> Result<SealInfo, String> {
         Cap::MapVariant(m) => SealInfo { evidence: ev(m.projection())?, receipt: Some(m.receipt()), null_images: Some(m.null_images()), ..Default::default() },
         Cap::MapLava(m) => SealInfo { evidence: ev(m.projection())?, receipt: Some(m.receipt()), null_images: Some(m.null_images()), ..Default::default() },
         Cap::MapRoofWeighted(m) => SealInfo { evidence: ev(m.projection())?, receipt: Some(m.receipt()), null_images: Some(m.null_images()), ..Default::default() },
+        Cap::MapGlass(m) => SealInfo { evidence: ev(m.projection())?, receipt: Some(m.receipt()), null_images: Some(m.null_images()), ..Default::default() },
         Cap::MapStandard(_) => SealInfo::default(),
     })
 }

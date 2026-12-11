@@ -34,7 +34,9 @@ use std::sync::{Arc, Mutex, OnceLock};
 /// Change it with every change of [`Request`] or [`CapRecipe`] (the `wire_variants_name_the_schema` test lists them).
 /// v2: `CapRecipe::Act1SelectSkin`. A v1 translator passed the identity check and then refused only that seal, so the
 /// Act I Character Select skin receiver was withheld and the hero's skin lost the spot key light.
-pub const SCHEMA: &str = "pretrans1177-rpc-v2";
+/// v3: `CapRecipe::MapGlass` (the GlassMaterial pair authority, glass-material-followup-1211) and
+/// `CapRecipe::MapRoofWeighted` (added under v2 on main; the merge of both moves them to v3 together).
+pub const SCHEMA: &str = "pretrans1177-rpc-v3";
 pub const TRANSLATOR_ENV: &str = "D2R_TRANSLATOR1177";
 pub const CACHE_ENV: &str = "D2R_TRANSLATED1177";
 pub const SHADER_CACHE_ALT_ENV: &str = "D2R_SHADER_CACHE_DIR";
@@ -75,6 +77,8 @@ pub enum CapRecipe {
     MapLava { vs: WireSource, ps: WireSource, null_images: Vec<u32> },
     /// The weighted Standard fade row authority (`map_roof_weighted1211`).
     MapRoofWeighted { vs: WireSource, ps: WireSource, null_images: Vec<u32> },
+    /// The GlassMaterial pair authority (`map_glass1211`, schema v3).
+    MapGlass { vs: WireSource, ps: WireSource, null_images: Vec<u32> },
     /// The `projection()` caller capability of the capability `of`.
     Projection { of: Box<CapRecipe> },
 }
@@ -2153,11 +2157,12 @@ mod wire_schema {
                 CapRecipe::MapVariant { .. } => "MapVariant",
                 CapRecipe::MapLava { .. } => "MapLava",
                 CapRecipe::MapRoofWeighted { .. } => "MapRoofWeighted",
+                CapRecipe::MapGlass { .. } => "MapGlass",
                 CapRecipe::Projection { .. } => "Projection",
             }
         }
         let _ = (request as fn(&Request) -> &'static str, cap as fn(&CapRecipe) -> &'static str);
-        assert_eq!(SCHEMA, "pretrans1177-rpc-v2", "17 requests, 10 capability recipes (v2 added Act1SelectSkin)");
+        assert_eq!(SCHEMA, "pretrans1177-rpc-v3", "17 requests, 11 capability recipes (v2 added Act1SelectSkin, v3 MapRoofWeighted and MapGlass)");
         let wire = serde_json::to_value(CapRecipe::Act1SelectSkin { fixtures: vec![] }).unwrap();
         assert_eq!(wire["cap"], "act1_select_skin");
     }

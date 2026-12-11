@@ -167,6 +167,8 @@ map_null_capability!(map_roof_weighted1211, MapRoofWeightedCapability1211, MapRo
     pub const SHADOW_PROFILE: &str = "map-roof-weighted-shadow-receiver1211-v1";,
     /// t39 / t40 and t30..t32 bound (the decal receiver).
     pub const DECAL_PROFILE: &str = "map-roof-weighted-decal-receiver1211-v1";);
+// The GlassMaterial pair authority (glass-material-followup-1211; its own profile instead of the lava one).
+map_null_capability!(map_glass1211, MapGlassCapability1211, MapGlass, "map-glass-typed-null1211-v1", "map-glass-typed-null1211-v1", "Constants of the map GlassMaterial authority (d2r-shader-iridia map_glass1211.rs); seal in the translator.");
 
 pub mod foliage_policy883 {
     //! The project's own Foliage23 policy constants and pure helpers (copied from d2r-shader-iridia
