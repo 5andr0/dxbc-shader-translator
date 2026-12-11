@@ -73,6 +73,8 @@ pub enum CapRecipe {
     MapVariant { vs: WireSource, ps: WireSource, null_images: Vec<u32> },
     /// The LavaMaterial pair authority (`map_lava1261`).
     MapLava { vs: WireSource, ps: WireSource, null_images: Vec<u32> },
+    /// The weighted Standard fade row authority (`map_roof_weighted1211`).
+    MapRoofWeighted { vs: WireSource, ps: WireSource, null_images: Vec<u32> },
     /// The `projection()` caller capability of the capability `of`.
     Projection { of: Box<CapRecipe> },
 }
@@ -2150,11 +2152,12 @@ mod wire_schema {
                 CapRecipe::MapStandard { .. } => "MapStandard",
                 CapRecipe::MapVariant { .. } => "MapVariant",
                 CapRecipe::MapLava { .. } => "MapLava",
+                CapRecipe::MapRoofWeighted { .. } => "MapRoofWeighted",
                 CapRecipe::Projection { .. } => "Projection",
             }
         }
         let _ = (request as fn(&Request) -> &'static str, cap as fn(&CapRecipe) -> &'static str);
-        assert_eq!(SCHEMA, "pretrans1177-rpc-v2", "17 requests, 9 capability recipes (v2 added Act1SelectSkin)");
+        assert_eq!(SCHEMA, "pretrans1177-rpc-v2", "17 requests, 10 capability recipes (v2 added Act1SelectSkin)");
         let wire = serde_json::to_value(CapRecipe::Act1SelectSkin { fixtures: vec![] }).unwrap();
         assert_eq!(wire["cap"], "act1_select_skin");
     }

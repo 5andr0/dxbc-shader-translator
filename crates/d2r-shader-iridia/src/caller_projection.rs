@@ -198,6 +198,9 @@ pub(crate) fn apply_caller_projection(original:&mut Program,cap:&CallerCapabilit
     // The LavaMaterial pair authority (same structural typed-NULL rule, Water source-null set).
     let map_lava=cap.evidence.profile==map_lava1261::PROFILE;
     if map_lava{map_lava1261::evidence(&cap.evidence).map_err(|e|e.to_string())?;}
+    // The weighted Standard fade row authority (same structural typed-NULL rule, three Standard variants).
+    let map_weighted=map_roof_weighted1211::is_profile(&cap.evidence.profile);
+    if map_weighted{map_roof_weighted1211::evidence(&cap.evidence).map_err(|e|e.to_string())?;}
     original.precision.validate(&original.module,original.provenance.source_hash.as_deref())?;
     let mut candidate=original.clone();let program=&mut candidate;
     if program.stage!=iridia::Stage::Pixel||program.provenance.source_hash.as_deref()!=Some(&format!("sha256:{}",cap.evidence.original_dxbc_sha256)){return Err("caller source/stage differs".into())}
@@ -246,6 +249,7 @@ pub(crate) fn apply_caller_projection(original:&mut Program,cap:&CallerCapabilit
     if map_alpha{map_alpha_threshold1129::coverage(&next,&cap.evidence).map_err(|e|e.to_string())?;}
     if map_variant{map_variant_body1153::coverage(&next,&cap.evidence).map_err(|e|e.to_string())?;}
     if map_lava{map_lava1261::coverage(&next,&cap.evidence).map_err(|e|e.to_string())?;}
+    if map_weighted{map_roof_weighted1211::coverage(&next,&cap.evidence).map_err(|e|e.to_string())?;}
     *original=next;Ok(CallerProjectionReport{revision:CALLER_REVISION.into(),evidence:cap.evidence.clone(),operations,unread_resources:resources,dead_guard_emits,unchanged_control_flow:true,unchanged_global_declarations:true,complete_resource_projection:cap.evidence.profile!="original-water0-waves26-isolated-v1"||cap.evidence.null_buffers.len()==3,grants_current_host_authority:false})
 }
 
@@ -256,6 +260,7 @@ pub(crate) fn apply_caller_projection(original:&mut Program,cap:&CallerCapabilit
 #[path="map_alpha_threshold1129.rs"] pub mod map_alpha_threshold1129;
 #[path="map_variant_body1153.rs"] pub mod map_variant_body1153;
 #[path="map_lava1261.rs"] pub mod map_lava1261;
+#[path="map_roof_weighted1211.rs"] pub mod map_roof_weighted1211;
 
 #[cfg(feature = "retained-background438")]
 #[path="background_policy677.rs"] pub mod background_policy677;

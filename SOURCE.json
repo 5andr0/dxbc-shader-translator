@@ -1,12 +1,12 @@
 {
  "schema": "dxbc-shader-translator-source/1",
  "about": "The package files of this repository are exported from the d2r-engine repository (private) at engine_revision: byte for byte, except each package Cargo.toml (licence line, empty default features). trees are the git tree ids of the package directories at that revision.",
- "engine_revision": "47688232772988405b641f5e97e66c041268bd04",
+ "engine_revision": "bb7e1c8a5fb87552be2e43e3a7c05dd447f736ab",
  "trees": {
   "crates/d2r-shader": "3908efc312e53d019aef0f069d14faf1aa000369",
-  "crates/d2r-shader-client": "c80b082ea156d6b680e840ba800b4f4c9a92d052",
-  "crates/d2r-shader-iridia": "8e9a9be0e6e2c575b033d46d8686609cba490930",
-  "crates/d2r-shader-translator": "688e615fad580743c7f5347bcfb981c309ae83a2",
+  "crates/d2r-shader-client": "f04f4bebaf6c3cd9e59fa124cc2d7b57e535e0b0",
+  "crates/d2r-shader-iridia": "9babbf1043f73ec8500fcebbefdb2ed75938bb06",
+  "crates/d2r-shader-translator": "55520b869e0d3e1c071380a651f66dd1f1ac7d89",
   "tools/iridia-terrain53": "88ad266ebcbe47df49a4a01f59c6545a0755c672"
  },
  "files": [
@@ -43,6 +43,7 @@
   "crates/d2r-shader-iridia/src/lib.rs",
   "crates/d2r-shader-iridia/src/map_alpha_threshold1129.rs",
   "crates/d2r-shader-iridia/src/map_lava1261.rs",
+  "crates/d2r-shader-iridia/src/map_roof_weighted1211.rs",
   "crates/d2r-shader-iridia/src/map_variant_body1153.rs",
   "crates/d2r-shader-iridia/src/max_carrier865e.rs",
   "crates/d2r-shader-iridia/src/modifier_carrier849b.rs",

@@ -161,6 +161,12 @@ map_null_capability!(map_alpha_threshold1129, MapAlphaThresholdCapability1129, M
 map_null_capability!(map_variant_body1153, MapVariantBodyCapability1153, MapVariant, "map-variant-body-typed-null1153-v1", "map-variant-body-typed-null1153-v1", "Constants of the map variant-body authority (d2r-shader-iridia map_variant_body1153.rs); seal in the translator.");
 // The LavaMaterial pair authority.
 map_null_capability!(map_lava1261, MapLavaCapability1261, MapLava, "map-lava-typed-null1261-v1", "map-lava-typed-null1261-v1", "Constants of the map LavaMaterial authority (d2r-shader-iridia map_lava1261.rs); seal in the translator.");
+// The weighted Standard fade row authority (three Standard variants, selected by the null set).
+map_null_capability!(map_roof_weighted1211, MapRoofWeightedCapability1211, MapRoofWeighted, "map-roof-weighted-typed-null1211-v1", "map-roof-weighted-typed-null1211-v1", "Constants of the map weighted Standard authority (d2r-shader-iridia map_roof_weighted1211.rs); seal in the translator.",
+    /// t39 / t40 bound (the shadow receiver).
+    pub const SHADOW_PROFILE: &str = "map-roof-weighted-shadow-receiver1211-v1";,
+    /// t39 / t40 and t30..t32 bound (the decal receiver).
+    pub const DECAL_PROFILE: &str = "map-roof-weighted-decal-receiver1211-v1";);
 
 pub mod foliage_policy883 {
     //! The project's own Foliage23 policy constants and pure helpers (copied from d2r-shader-iridia
