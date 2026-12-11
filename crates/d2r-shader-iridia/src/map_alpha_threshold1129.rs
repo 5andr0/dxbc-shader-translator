@@ -17,6 +17,12 @@
 //! - the reads on those slots are the reviewed sample forms, replaced by the Microsoft NULL-SRV
 //!   result (zero), exactly as the generic caller projection does for every other profile.
 //!
+//! The decal receiver ([`DECAL_PROFILE`]) is the same rule with t30 / t31 / t32 left out of the
+//! host set: the PS declares them as `Texture2DArray` and reads them only inside its `t4 & 63`
+//! decal loop under `cb2[20].x & 16`, the decal loop of the Standard model PS. The host binds its
+//! decal arrays there. The variant is selected only by its own null set (none of t30..t32), so
+//! every other set keeps [`PROFILE`] and its exact evidence.
+//!
 //! No authored-scene, current-host or GPU authority is granted.
 use super::{CallerCapability, CallerEvidence, NullImageFixture, CALLER_REVISION};
 use super::standard_policy668 as standard;
@@ -25,6 +31,10 @@ use serde_json::{json, Value};
 
 pub const PROFILE: &str = "map-alpha-threshold-typed-null1129-v1";
 pub const RULE: &str = "map-alpha-threshold-typed-null1129-v1";
+/// The colour pair with the decal arrays t30..t32 physical (module docs).
+pub const DECAL_PROFILE: &str = "map-alpha-threshold-decal-receiver1210-v1";
+/// The images the decal receiver binds instead of typed NULLs.
+pub const DECAL_IMAGES: [u32; 3] = [30, 31, 32];
 /// The host-provenance tag of the fixtures: the map host's typed-NULL descriptor rule (the same
 /// rule as the map Standard authority).
 pub const HOST: &str = super::standard_map1129::HOST;
@@ -32,10 +42,22 @@ pub const HOST: &str = super::standard_map1129::HOST;
 fn need(b: bool, s: &str) -> Result<()> {
     if b { Ok(()) } else { Err(Error::Identity(format!("MapAlphaThreshold1129: {s}"))) }
 }
+/// The profile a host NULL set selects: every decal array NULL ([`PROFILE`]) or none of them
+/// ([`DECAL_PROFILE`]); a set that splits them is refused.
+pub fn profile_of(null_images: &[u32]) -> Result<&'static str> {
+    match DECAL_IMAGES.iter().filter(|s| null_images.contains(s)).count() {
+        3 => Ok(PROFILE),
+        0 => Ok(DECAL_PROFILE),
+        _ => Err(Error::Identity("MapAlphaThreshold1129: t30..t32 are either all NULL or all bound".into())),
+    }
+}
+fn rule(profile: &str) -> &'static str {
+    if profile == DECAL_PROFILE { DECAL_PROFILE } else { RULE }
+}
 /// The host's NULL descriptor of one slot, of the slot's declared dimension (a matched NULL).
-fn fixture(ps_dxbc: &str, s: u32) -> NullImageFixture {
+fn fixture(ps_dxbc: &str, s: u32, profile: &str) -> NullImageFixture {
     NullImageFixture {
-        profile: PROFILE.into(),
+        profile: profile.into(),
         original_dxbc_sha256: ps_dxbc.into(),
         group: 1,
         binding: 32 + s,
@@ -52,7 +74,7 @@ fn fixture(ps_dxbc: &str, s: u32) -> NullImageFixture {
         plane_slice: 0,
         resource_min_lod_clamp_bits: 0,
         accepted_host_provenance_sha256: crate::sha256(HOST.as_bytes()),
-        rule_revision: RULE.into(),
+        rule_revision: rule(profile).into(),
     }
 }
 fn slots(e: &CallerEvidence) -> Vec<u32> {
@@ -61,25 +83,41 @@ fn slots(e: &CallerEvidence) -> Vec<u32> {
 pub(crate) fn evidence(e: &CallerEvidence) -> Result<()> {
     let s = slots(e);
     need(
-        e.revision == CALLER_REVISION && e.profile == PROFILE && !s.is_empty()
+        e.revision == CALLER_REVISION && matches!(e.profile.as_str(), PROFILE | DECAL_PROFILE) && !s.is_empty()
             && s.windows(2).all(|w| w[0] < w[1]) && s.iter().all(|x| standard::NULLS.contains(x))
-            && e.fixtures == s.iter().map(|&x| fixture(&e.original_dxbc_sha256, x)).collect::<Vec<_>>()
+            && profile_of(&s).is_ok_and(|p| p == e.profile)
+            && e.fixtures == s.iter().map(|&x| fixture(&e.original_dxbc_sha256, x, &e.profile)).collect::<Vec<_>>()
             && e.unit_consumed_t4.is_none() && e.null_buffers.is_empty() && !e.grants_current_host_authority,
         "exact map typed-NULL descriptor evidence",
     )
 }
 /// After the generic projection: every image the PS declares inside the Standard630 source-null
 /// set is one of the host NULL slots (the projection itself already proved each host slot is
-/// declared with its declared dimension).
+/// declared with its declared dimension). Under [`DECAL_PROFILE`] t30..t32 are the bound
+/// exception: all three declared as float 2D arrays, their source declaration.
 pub(crate) fn coverage(p: &iridia::Program, e: &CallerEvidence) -> Result<()> {
+    use iridia_naga as ir;
     let host = slots(e);
+    let decals = e.profile == DECAL_PROFILE;
+    let mut bound = vec![];
     for r in &p.interface.resources {
         if let Some(d) = r.provenance.d3d {
             if d.class == iridia::D3dClass::ShaderResource && standard::NULLS.contains(&d.register) {
+                if decals && DECAL_IMAGES.contains(&d.register) {
+                    let g = p.global(r.id).ok_or_else(|| Error::Identity(format!("MapAlphaThreshold1129: t{} has no source global", d.register)))?;
+                    let v = &p.module.global_variables[g];
+                    let array = matches!(p.module.types[v.ty].inner, ir::TypeInner::Image { dim: ir::ImageDimension::D2, arrayed: true,
+                        class: ir::ImageClass::Sampled { kind: ir::ScalarKind::Float, multi: false } });
+                    need(d.space == 0 && r.count == 1 && array, &format!("decal receiver t{} is not the source float 2D array", d.register))?;
+                    bound.push(d.register);
+                    continue;
+                }
                 need(host.contains(&d.register), &format!("declared t{} is neither bound nor in the host NULL set", d.register))?;
             }
         }
     }
+    bound.sort_unstable();
+    need(!decals || bound == DECAL_IMAGES, "the decal receiver declares t30, t31 and t32")?;
     Ok(())
 }
 
@@ -98,10 +136,11 @@ impl MapAlphaThresholdCapability1129 {
         set.dedup();
         need(set.len() == null_images.len() && !set.is_empty() && set.iter().all(|s| standard::NULLS.contains(s)),
             "host typed-NULL image set is a subset of the Standard630 source-null set")?;
+        let profile = profile_of(&set)?;
         let dxbc = ps.identity().dxbc_sha256.clone();
-        let fixtures = set.iter().map(|&s| fixture(&dxbc, s)).collect();
+        let fixtures = set.iter().map(|&s| fixture(&dxbc, s, profile)).collect();
         let projection = CallerCapability {
-            evidence: CallerEvidence { revision: CALLER_REVISION.into(), profile: PROFILE.into(), original_dxbc_sha256: dxbc, fixtures, unit_consumed_t4: None, null_buffers: vec![], grants_current_host_authority: false },
+            evidence: CallerEvidence { revision: CALLER_REVISION.into(), profile: profile.into(), original_dxbc_sha256: dxbc, fixtures, unit_consumed_t4: None, null_buffers: vec![], grants_current_host_authority: false },
             water649: None,
         };
         evidence(projection.evidence())?;
@@ -117,7 +156,8 @@ impl MapAlphaThresholdCapability1129 {
         slots(self.projection.evidence())
     }
     pub fn receipt(&self) -> Value {
-        json!({"profile": PROFILE, "rule": RULE, "host": HOST, "null_images": self.null_images(),
+        let profile = &self.projection.evidence().profile;
+        json!({"profile": profile, "rule": rule(profile), "host": HOST, "null_images": self.null_images(),
             "vertex_dxbc": self.vertex.dxbc_sha256, "fragment_dxbc": self.fragment.dxbc_sha256,
             "matched_null_rule": "Microsoft NULL-SRV reads of the declared dimension return zero",
             "authored_scene_authority": false, "grants_current_host_authority": false})

@@ -1,11 +1,11 @@
 {
  "schema": "dxbc-shader-translator-source/1",
  "about": "The package files of this repository are exported from the d2r-engine repository (private) at engine_revision: byte for byte, except each package Cargo.toml (licence line, empty default features). trees are the git tree ids of the package directories at that revision.",
- "engine_revision": "6947c21bd16b3657dde81f99a3c2da3250e066af",
+ "engine_revision": "a6b275c719ecc2aeebac00c48e292b101d1b8386",
  "trees": {
   "crates/d2r-shader": "3908efc312e53d019aef0f069d14faf1aa000369",
-  "crates/d2r-shader-client": "49add51a27c6c86c42943b9c54a5d5f5da56fd29",
-  "crates/d2r-shader-iridia": "db666f90e5238166625e57280fda958d93acbd43",
+  "crates/d2r-shader-client": "c80b082ea156d6b680e840ba800b4f4c9a92d052",
+  "crates/d2r-shader-iridia": "8e9a9be0e6e2c575b033d46d8686609cba490930",
   "crates/d2r-shader-translator": "a9ff1bd09769558810c927b8b4e9ae7af510c761",
   "tools/iridia-terrain53": "88ad266ebcbe47df49a4a01f59c6545a0755c672"
  },

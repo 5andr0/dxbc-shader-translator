@@ -120,10 +120,11 @@ pub mod standard_map1129 {
 }
 
 macro_rules! map_null_capability {
-    ($module:ident, $ty:ident, $variant:ident, $profile:literal, $rule:literal, $doc:literal) => {
+    ($module:ident, $ty:ident, $variant:ident, $profile:literal, $rule:literal, $doc:literal $(, $extra:item)*) => {
         pub mod $module {
             #![doc = $doc]
             use super::*;
+            $($extra)*
             pub const PROFILE: &str = $profile;
             pub const RULE: &str = $rule;
             pub const HOST: &str = super::standard_map1129::HOST;
@@ -152,7 +153,11 @@ macro_rules! map_null_capability {
         }
     };
 }
-map_null_capability!(map_alpha_threshold1129, MapAlphaThresholdCapability1129, MapAlpha, "map-alpha-threshold-typed-null1129-v1", "map-alpha-threshold-typed-null1129-v1", "Constants of the map alpha-threshold authority (d2r-shader-iridia map_alpha_threshold1129.rs); seal in the translator.");
+map_null_capability!(map_alpha_threshold1129, MapAlphaThresholdCapability1129, MapAlpha, "map-alpha-threshold-typed-null1129-v1", "map-alpha-threshold-typed-null1129-v1", "Constants of the map alpha-threshold authority (d2r-shader-iridia map_alpha_threshold1129.rs); seal in the translator.",
+    /// The colour pair with the decal arrays t30..t32 bound (selected by a null set without them).
+    pub const DECAL_PROFILE: &str = "map-alpha-threshold-decal-receiver1210-v1";,
+    /// The images the decal receiver binds instead of typed NULLs.
+    pub const DECAL_IMAGES: [u32; 3] = [30, 31, 32];);
 map_null_capability!(map_variant_body1153, MapVariantBodyCapability1153, MapVariant, "map-variant-body-typed-null1153-v1", "map-variant-body-typed-null1153-v1", "Constants of the map variant-body authority (d2r-shader-iridia map_variant_body1153.rs); seal in the translator.");
 // The LavaMaterial pair authority.
 map_null_capability!(map_lava1261, MapLavaCapability1261, MapLava, "map-lava-typed-null1261-v1", "map-lava-typed-null1261-v1", "Constants of the map LavaMaterial authority (d2r-shader-iridia map_lava1261.rs); seal in the translator.");

@@ -190,7 +190,7 @@ pub(crate) fn apply_caller_projection(original:&mut Program,cap:&CallerCapabilit
     if cap.evidence.profile==water_policy649::PROFILE{water_policy649::check_cap(cap).map_err(|e|e.to_string())?;}
     let foliage=cap.evidence.profile==foliage_policy883::PROFILE;
     if foliage{foliage_policy883::evidence(&cap.evidence).map_err(|e|e.to_string())?;}
-    let map_alpha=cap.evidence.profile==map_alpha_threshold1129::PROFILE;
+    let map_alpha=matches!(cap.evidence.profile.as_str(),map_alpha_threshold1129::PROFILE|map_alpha_threshold1129::DECAL_PROFILE);
     if map_alpha{map_alpha_threshold1129::evidence(&cap.evidence).map_err(|e|e.to_string())?;}
     // The VariantMaterial body authority (same structural typed-NULL rule).
     let map_variant=cap.evidence.profile==map_variant_body1153::PROFILE;
