@@ -13,13 +13,13 @@ content or to any other proprietary material; this repository contains none.
 
 Six crates of the build come from public forks instead of crates.io (`[patch.crates-io]` in `Cargo.toml`); the iridia
 fork commit also provides their unchanged dependencies iridia-interface and iridia-passes. Each fork keeps its upstream
-history and licence files; the edits are commits on the fork's `d2r` branch. `Cargo.toml` pins the exact commit and
+history and licence files. The table lists the branch for each fork. `Cargo.toml` pins the exact commit and
 `Cargo.lock` records it, so the source of every build is fixed.
 
 | Crates | Version | Declared licence | Fork, branch, commit | Upstream |
 | --- | --- | --- | --- | --- |
 | iridia, iridia-dxbc, iridia-ir | 0.5.0 | GPL-3.0-or-later | https://github.com/5andr0/iridia `d2r` `703d49f9da1f276868b06e67c7e7ffc4c1ecaabd` | https://github.com/Kalmarv/iridia (release 0.5.0) |
-| naga, naga-types | 30.0.1 | MIT OR Apache-2.0 | https://github.com/5andr0/wgpu `d2r` `bb54fda505441740030b93bd6807cfebb1438bcd` | https://github.com/gfx-rs/wgpu (naga 30.0.1) |
+| naga, naga-types | 30.0.1 | MIT OR Apache-2.0 | https://github.com/5andr0/wgpu `fix/dxc-sdk-redist-26100` `d21ff9c8cf2df24a822dabc54b1355eb8e25ffbc` | https://github.com/gfx-rs/wgpu (naga 30.0.1) |
 | primase-naga | 30.0.1 | MIT OR Apache-2.0 | https://github.com/5andr0/primase-naga `d2r` `daf648d48c185bffee2b619637166009022630a2` | https://github.com/Kalmarv/primase-naga (30.0.1) |
 
 What the edits add, in short:

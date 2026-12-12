@@ -374,7 +374,7 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 [[package]]
 name = "naga"
 version = "30.0.1"
-source = "git+https://github.com/5andr0/wgpu?rev=bb54fda505441740030b93bd6807cfebb1438bcd#bb54fda505441740030b93bd6807cfebb1438bcd"
+source = "git+https://github.com/5andr0/wgpu?rev=d21ff9c8cf2df24a822dabc54b1355eb8e25ffbc#d21ff9c8cf2df24a822dabc54b1355eb8e25ffbc"
 dependencies = [
  "arrayvec",
  "bit-set",
@@ -400,7 +400,7 @@ dependencies = [
 [[package]]
 name = "naga-types"
 version = "30.0.1"
-source = "git+https://github.com/5andr0/wgpu?rev=bb54fda505441740030b93bd6807cfebb1438bcd#bb54fda505441740030b93bd6807cfebb1438bcd"
+source = "git+https://github.com/5andr0/wgpu?rev=d21ff9c8cf2df24a822dabc54b1355eb8e25ffbc#d21ff9c8cf2df24a822dabc54b1355eb8e25ffbc"
 dependencies = [
  "hashbrown 0.17.1",
  "indexmap",

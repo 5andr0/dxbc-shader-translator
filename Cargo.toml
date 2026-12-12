@@ -59,6 +59,6 @@ codegen-units = 16
 iridia = { git = "https://github.com/5andr0/iridia", rev = "703d49f9da1f276868b06e67c7e7ffc4c1ecaabd" }
 iridia-dxbc = { git = "https://github.com/5andr0/iridia", rev = "703d49f9da1f276868b06e67c7e7ffc4c1ecaabd" }
 iridia-ir = { git = "https://github.com/5andr0/iridia", rev = "703d49f9da1f276868b06e67c7e7ffc4c1ecaabd" }
-naga = { git = "https://github.com/5andr0/wgpu", rev = "bb54fda505441740030b93bd6807cfebb1438bcd" }
-naga-types = { git = "https://github.com/5andr0/wgpu", rev = "bb54fda505441740030b93bd6807cfebb1438bcd" }
+naga = { git = "https://github.com/5andr0/wgpu", rev = "d21ff9c8cf2df24a822dabc54b1355eb8e25ffbc" }
+naga-types = { git = "https://github.com/5andr0/wgpu", rev = "d21ff9c8cf2df24a822dabc54b1355eb8e25ffbc" }
 primase-naga = { git = "https://github.com/5andr0/primase-naga", rev = "daf648d48c185bffee2b619637166009022630a2" }
