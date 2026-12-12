@@ -157,7 +157,13 @@ map_null_capability!(map_alpha_threshold1129, MapAlphaThresholdCapability1129, M
     /// The colour pair with the decal arrays t30..t32 bound (selected by a null set without them).
     pub const DECAL_PROFILE: &str = "map-alpha-threshold-decal-receiver1210-v1";,
     /// The images the decal receiver binds instead of typed NULLs.
-    pub const DECAL_IMAGES: [u32; 3] = [30, 31, 32];);
+    pub const DECAL_IMAGES: [u32; 3] = [30, 31, 32];,
+    /// The colour pair with the shadow arrays t39 / t40 bound (selected by a null set without them).
+    pub const SHADOW_PROFILE: &str = "map-alpha-threshold-shadow-receiver1212-v1";,
+    /// The colour pair with t30..t32 and t39 / t40 bound.
+    pub const DECAL_SHADOW_PROFILE: &str = "map-alpha-threshold-decal-shadow-receiver1212-v1";,
+    /// The images the shadow receivers bind instead of typed NULLs.
+    pub const SHADOW_IMAGES: [u32; 2] = [39, 40];);
 map_null_capability!(map_variant_body1153, MapVariantBodyCapability1153, MapVariant, "map-variant-body-typed-null1153-v1", "map-variant-body-typed-null1153-v1", "Constants of the map variant-body authority (d2r-shader-iridia map_variant_body1153.rs); seal in the translator.");
 // The LavaMaterial pair authority.
 map_null_capability!(map_lava1261, MapLavaCapability1261, MapLava, "map-lava-typed-null1261-v1", "map-lava-typed-null1261-v1", "Constants of the map LavaMaterial authority (d2r-shader-iridia map_lava1261.rs); seal in the translator.");

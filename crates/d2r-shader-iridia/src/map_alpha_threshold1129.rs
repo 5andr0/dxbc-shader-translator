@@ -23,6 +23,13 @@
 //! decal arrays there. The variant is selected only by its own null set (none of t30..t32), so
 //! every other set keeps [`PROFILE`] and its exact evidence.
 //!
+//! The shadow receivers ([`SHADOW_PROFILE`], and [`DECAL_SHADOW_PROFILE`] with the decal arrays
+//! bound as well) leave t39 / t40 out of the host set: the PS declares them as `Texture2DArray`
+//! and reads them only by its directional (t39 layer 0 with b10[14..17] at quality b10[31].w,
+//! layer 1 with b10[18..21] at b10[33].w) and spot (t40 under a published b6 row) shadow
+//! comparisons, the shadow code of the Standard model PS. The host binds its directional and spot
+//! shadow arrays there, as the map Standard shadow receiver does. Both are bound or both NULL.
+//!
 //! No authored-scene, current-host or GPU authority is granted.
 use super::{CallerCapability, CallerEvidence, NullImageFixture, CALLER_REVISION};
 use super::standard_policy668 as standard;
@@ -35,6 +42,12 @@ pub const RULE: &str = "map-alpha-threshold-typed-null1129-v1";
 pub const DECAL_PROFILE: &str = "map-alpha-threshold-decal-receiver1210-v1";
 /// The images the decal receiver binds instead of typed NULLs.
 pub const DECAL_IMAGES: [u32; 3] = [30, 31, 32];
+/// The colour pair with the shadow arrays t39 / t40 physical (module docs).
+pub const SHADOW_PROFILE: &str = "map-alpha-threshold-shadow-receiver1212-v1";
+/// The colour pair with t30..t32 and t39 / t40 physical (module docs).
+pub const DECAL_SHADOW_PROFILE: &str = "map-alpha-threshold-decal-shadow-receiver1212-v1";
+/// The directional and spot shadow images the shadow receivers bind instead of typed NULLs.
+pub const SHADOW_IMAGES: [u32; 2] = [39, 40];
 /// The host-provenance tag of the fixtures: the map host's typed-NULL descriptor rule (the same
 /// rule as the map Standard authority).
 pub const HOST: &str = super::standard_map1129::HOST;
@@ -42,17 +55,45 @@ pub const HOST: &str = super::standard_map1129::HOST;
 fn need(b: bool, s: &str) -> Result<()> {
     if b { Ok(()) } else { Err(Error::Identity(format!("MapAlphaThreshold1129: {s}"))) }
 }
-/// The profile a host NULL set selects: every decal array NULL ([`PROFILE`]) or none of them
-/// ([`DECAL_PROFILE`]); a set that splits them is refused.
-pub fn profile_of(null_images: &[u32]) -> Result<&'static str> {
-    match DECAL_IMAGES.iter().filter(|s| null_images.contains(s)).count() {
-        3 => Ok(PROFILE),
-        0 => Ok(DECAL_PROFILE),
-        _ => Err(Error::Identity("MapAlphaThreshold1129: t30..t32 are either all NULL or all bound".into())),
+fn all_or_none(null_images: &[u32], set: &[u32], what: &str) -> Result<bool> {
+    match set.iter().filter(|s| null_images.contains(s)).count() {
+        n if n == set.len() => Ok(true),
+        0 => Ok(false),
+        _ => Err(Error::Identity(format!("MapAlphaThreshold1129: {what} are either all NULL or all bound"))),
     }
 }
+/// The profile a host NULL set selects: t30..t32 all NULL or all bound, t39 / t40 both NULL or
+/// both bound ([`PROFILE`], [`DECAL_PROFILE`], [`SHADOW_PROFILE`], [`DECAL_SHADOW_PROFILE`]); a
+/// set that splits either group is refused.
+pub fn profile_of(null_images: &[u32]) -> Result<&'static str> {
+    let decals_null = all_or_none(null_images, &DECAL_IMAGES, "t30..t32")?;
+    let shadows_null = all_or_none(null_images, &SHADOW_IMAGES, "t39 / t40")?;
+    Ok(match (decals_null, shadows_null) {
+        (true, true) => PROFILE,
+        (false, true) => DECAL_PROFILE,
+        (true, false) => SHADOW_PROFILE,
+        (false, false) => DECAL_SHADOW_PROFILE,
+    })
+}
+pub(crate) fn is_profile(profile: &str) -> bool {
+    matches!(profile, PROFILE | DECAL_PROFILE | SHADOW_PROFILE | DECAL_SHADOW_PROFILE)
+}
 fn rule(profile: &str) -> &'static str {
-    if profile == DECAL_PROFILE { DECAL_PROFILE } else { RULE }
+    match profile {
+        DECAL_PROFILE => DECAL_PROFILE,
+        SHADOW_PROFILE => SHADOW_PROFILE,
+        DECAL_SHADOW_PROFILE => DECAL_SHADOW_PROFILE,
+        _ => RULE,
+    }
+}
+/// The images the variant of `profile` binds inside the source-null set.
+fn bound(profile: &str) -> &'static [u32] {
+    match profile {
+        DECAL_PROFILE => &DECAL_IMAGES,
+        SHADOW_PROFILE => &SHADOW_IMAGES,
+        DECAL_SHADOW_PROFILE => &[30, 31, 32, 39, 40],
+        _ => &[],
+    }
 }
 /// The host's NULL descriptor of one slot, of the slot's declared dimension (a matched NULL).
 fn fixture(ps_dxbc: &str, s: u32, profile: &str) -> NullImageFixture {
@@ -83,7 +124,7 @@ fn slots(e: &CallerEvidence) -> Vec<u32> {
 pub(crate) fn evidence(e: &CallerEvidence) -> Result<()> {
     let s = slots(e);
     need(
-        e.revision == CALLER_REVISION && matches!(e.profile.as_str(), PROFILE | DECAL_PROFILE) && !s.is_empty()
+        e.revision == CALLER_REVISION && is_profile(&e.profile) && !s.is_empty()
             && s.windows(2).all(|w| w[0] < w[1]) && s.iter().all(|x| standard::NULLS.contains(x))
             && profile_of(&s).is_ok_and(|p| p == e.profile)
             && e.fixtures == s.iter().map(|&x| fixture(&e.original_dxbc_sha256, x, &e.profile)).collect::<Vec<_>>()
@@ -93,31 +134,36 @@ pub(crate) fn evidence(e: &CallerEvidence) -> Result<()> {
 }
 /// After the generic projection: every image the PS declares inside the Standard630 source-null
 /// set is one of the host NULL slots (the projection itself already proved each host slot is
-/// declared with its declared dimension). Under [`DECAL_PROFILE`] t30..t32 are the bound
-/// exception: all three declared as float 2D arrays, their source declaration.
+/// declared with its declared dimension) or a bound image of the variant with its source
+/// declaration: t30..t32 float 2D arrays, t39 / t40 depth 2D arrays (their comparison reads).
 pub(crate) fn coverage(p: &iridia::Program, e: &CallerEvidence) -> Result<()> {
     use iridia_naga as ir;
     let host = slots(e);
-    let decals = e.profile == DECAL_PROFILE;
-    let mut bound = vec![];
+    let live = bound(&e.profile);
+    let mut seen = vec![];
     for r in &p.interface.resources {
-        if let Some(d) = r.provenance.d3d {
-            if d.class == iridia::D3dClass::ShaderResource && standard::NULLS.contains(&d.register) {
-                if decals && DECAL_IMAGES.contains(&d.register) {
-                    let g = p.global(r.id).ok_or_else(|| Error::Identity(format!("MapAlphaThreshold1129: t{} has no source global", d.register)))?;
-                    let v = &p.module.global_variables[g];
-                    let array = matches!(p.module.types[v.ty].inner, ir::TypeInner::Image { dim: ir::ImageDimension::D2, arrayed: true,
-                        class: ir::ImageClass::Sampled { kind: ir::ScalarKind::Float, multi: false } });
-                    need(d.space == 0 && r.count == 1 && array, &format!("decal receiver t{} is not the source float 2D array", d.register))?;
-                    bound.push(d.register);
-                    continue;
-                }
-                need(host.contains(&d.register), &format!("declared t{} is neither bound nor in the host NULL set", d.register))?;
-            }
+        let Some(d) = r.provenance.d3d else { continue };
+        if d.class != iridia::D3dClass::ShaderResource || !standard::NULLS.contains(&d.register) {
+            continue;
         }
+        if live.contains(&d.register) {
+            let g = p.global(r.id).ok_or_else(|| Error::Identity(format!("MapAlphaThreshold1129: t{} has no source global", d.register)))?;
+            let v = &p.module.global_variables[g];
+            let class_ok = match &p.module.types[v.ty].inner {
+                ir::TypeInner::Image { dim: ir::ImageDimension::D2, arrayed: true, class } => match d.register {
+                    39 | 40 => matches!(class, ir::ImageClass::Depth { multi: false }),
+                    _ => matches!(class, ir::ImageClass::Sampled { kind: ir::ScalarKind::Float, multi: false }),
+                },
+                _ => false,
+            };
+            need(d.space == 0 && r.count == 1 && class_ok, &format!("bound t{} is not its source 2D array declaration", d.register))?;
+            seen.push(d.register);
+            continue;
+        }
+        need(host.contains(&d.register), &format!("declared t{} is neither bound nor in the host NULL set", d.register))?;
     }
-    bound.sort_unstable();
-    need(!decals || bound == DECAL_IMAGES, "the decal receiver declares t30, t31 and t32")?;
+    seen.sort_unstable();
+    need(seen == live, "the variant's bound images are declared")?;
     Ok(())
 }
 
@@ -157,9 +203,28 @@ impl MapAlphaThresholdCapability1129 {
     }
     pub fn receipt(&self) -> Value {
         let profile = &self.projection.evidence().profile;
-        json!({"profile": profile, "rule": rule(profile), "host": HOST, "null_images": self.null_images(),
+        json!({"profile": profile, "rule": rule(profile), "host": HOST, "null_images": self.null_images(), "bound_images": bound(profile),
             "vertex_dxbc": self.vertex.dxbc_sha256, "fragment_dxbc": self.fragment.dxbc_sha256,
             "matched_null_rule": "Microsoft NULL-SRV reads of the declared dimension return zero",
             "authored_scene_authority": false, "grants_current_host_authority": false})
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn host_sets_select_the_four_variants_1212() {
+        assert_eq!(profile_of(&[30, 31, 32, 33, 39, 40, 44, 45, 46, 47, 48]).unwrap(), PROFILE);
+        assert_eq!(profile_of(&[33, 39, 40, 44, 45, 46, 47, 48]).unwrap(), DECAL_PROFILE);
+        assert_eq!(profile_of(&[30, 31, 32, 33, 44, 45, 46, 47, 48]).unwrap(), SHADOW_PROFILE);
+        assert_eq!(profile_of(&[33, 44, 45, 46, 47, 48]).unwrap(), DECAL_SHADOW_PROFILE);
+        // a split group is refused
+        assert!(profile_of(&[30, 31, 32, 33, 39, 44]).is_err());
+        assert!(profile_of(&[30, 31, 33, 39, 40]).is_err());
+        assert_eq!(bound(DECAL_SHADOW_PROFILE), [30, 31, 32, 39, 40]);
+        assert!([PROFILE, DECAL_PROFILE, SHADOW_PROFILE, DECAL_SHADOW_PROFILE].iter().all(|p| is_profile(p)));
+        assert_eq!(rule(PROFILE), RULE);
+        assert_eq!(rule(SHADOW_PROFILE), SHADOW_PROFILE);
     }
 }
