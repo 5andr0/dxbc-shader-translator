@@ -46,8 +46,8 @@ libloading 0.8.9 | ISC | https://github.com/nagisa/rust_libloading/ | crates.io 
 libm 0.2.16 | MIT | https://github.com/rust-lang/compiler-builtins | crates.io registry
 log 0.4.35 | MIT OR Apache-2.0 | https://github.com/rust-lang/log | crates.io registry
 memchr 2.8.3 | Unlicense OR MIT | https://github.com/BurntSushi/memchr | crates.io registry
-naga 30.0.1 | MIT OR Apache-2.0 | https://github.com/gfx-rs/wgpu | git https://github.com/5andr0/wgpu d21ff9c8cf2df24a822dabc54b1355eb8e25ffbc (fork, see NOTICES.md)
-naga-types 30.0.1 | MIT OR Apache-2.0 | https://github.com/gfx-rs/wgpu | git https://github.com/5andr0/wgpu d21ff9c8cf2df24a822dabc54b1355eb8e25ffbc (fork, see NOTICES.md)
+naga 30.0.1 | MIT OR Apache-2.0 | https://github.com/gfx-rs/wgpu | git https://github.com/5andr0/wgpu 0acd5d0fcf83e3e3302c1b5ac5695926e3ccafa6 (fork, see NOTICES.md)
+naga-types 30.0.1 | MIT OR Apache-2.0 | https://github.com/gfx-rs/wgpu | git https://github.com/5andr0/wgpu 0acd5d0fcf83e3e3302c1b5ac5695926e3ccafa6 (fork, see NOTICES.md)
 num-traits 0.2.19 | MIT OR Apache-2.0 | https://github.com/rust-num/num-traits | crates.io registry
 once_cell 1.21.4 | MIT OR Apache-2.0 | https://github.com/matklad/once_cell | crates.io registry
 petgraph 0.8.3 | MIT OR Apache-2.0 | https://github.com/petgraph/petgraph | crates.io registry

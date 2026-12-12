@@ -19,7 +19,7 @@ history and licence files. The table lists the branch for each fork. `Cargo.toml
 | Crates | Version | Declared licence | Fork, branch, commit | Upstream |
 | --- | --- | --- | --- | --- |
 | iridia, iridia-dxbc, iridia-ir | 0.5.0 | GPL-3.0-or-later | https://github.com/5andr0/iridia `d2r` `703d49f9da1f276868b06e67c7e7ffc4c1ecaabd` | https://github.com/Kalmarv/iridia (release 0.5.0) |
-| naga, naga-types | 30.0.1 | MIT OR Apache-2.0 | https://github.com/5andr0/wgpu `fix/dxc-sdk-redist-26100` `d21ff9c8cf2df24a822dabc54b1355eb8e25ffbc` | https://github.com/gfx-rs/wgpu (naga 30.0.1) |
+| naga, naga-types | 30.0.1 | MIT OR Apache-2.0 | https://github.com/5andr0/wgpu `fix/dxc-internal-validator` `0acd5d0fcf83e3e3302c1b5ac5695926e3ccafa6` | https://github.com/gfx-rs/wgpu (naga 30.0.1) |
 | primase-naga | 30.0.1 | MIT OR Apache-2.0 | https://github.com/5andr0/primase-naga `d2r` `daf648d48c185bffee2b619637166009022630a2` | https://github.com/Kalmarv/primase-naga (30.0.1) |
 
 What the edits add, in short:
